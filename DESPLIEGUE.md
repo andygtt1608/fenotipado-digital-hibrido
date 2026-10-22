@@ -205,7 +205,7 @@ La cancelación ahora tiene dos partes:
 ## 8. Pendientes antes de la recolección real
 
 - [x] **Empaquetar la app como .exe**: ver la sección 4b. Falta probarlo en una PC con Windows distinta a la tuya.
-- [ ] **Títulos de ventana** (`window_tracker.py`): hoy guarda hasta 120 caracteres del título, que pueden incluir asuntos de correo o nombres de chats. Es más delicado en equipos personales; conviene guardar solo la aplicación y su clasificación.
+- [x] **Títulos de ventana**: `window_tracker.py` ya no guarda ni imprime el título de la ventana; solo la aplicación y su clasificación. La columna `window_title` se conserva vacía para no cambiar el formato de los archivos. Las sesiones capturadas antes del cambio sí pueden tener títulos: revísalas antes de compartir datos.
 - [ ] **Aviso de privacidad**: llenar la sección "Transferencias", declarar dónde se almacenan los datos (tu PC y el túnel) y corregir el nombre de la institución. Confirmar con el comité de ética si este cambio de método requiere una enmienda al protocolo.
 - [ ] **Historial de git**: si alguna vez se versionaron `data/participants/` o `config/session_config.json`, hay que purgarlos con `git filter-repo` y rotar esos códigos.
 - [ ] **Rotación de formas del N-Back** (A, B, C): se calcula con el historial local. Si un participante remoto cambia de equipo, la rotación se reinicia.

@@ -28,7 +28,15 @@ ALLOWED_TASK_APPS = [
     "python.exe",
     "pythonw.exe",
     "code.exe",
+    # App empaquetada: las tareas corren dentro de este ejecutable.
+    "fenotipadodigital.exe",
 ]
+
+# Privacidad: el título de la ventana (que puede contener asuntos de
+# correo, nombres de chats o páginas visitadas) solo se usa en memoria
+# para clasificar la ventana; NUNCA se guarda ni se imprime. La columna
+# window_title se conserva vacía para mantener el mismo formato de archivo.
+STORE_WINDOW_TITLE = False
 
 POSSIBLE_DISTRACTOR_APPS = [
     "chrome.exe",
@@ -118,12 +126,12 @@ def main():
                         now_iso_utc(),
                         "window_change",
                         app_name,
-                        title[:120],
+                        title[:120] if STORE_WINDOW_TITLE else "",
                         classification
                     ])
                     f.flush()
 
-                    print(f"[{classification}] {app_name} | {title[:60]}")
+                    print(f"[{classification}] {app_name}")
 
                     last_app = app_name
                     last_title = title
