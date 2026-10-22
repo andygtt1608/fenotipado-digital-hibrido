@@ -47,7 +47,15 @@ Opcional pero recomendado: abre `server/.env` y pon `FENO_PARTICIPANT_ID_START=1
 python -m server.manage import-registry
 ```
 
-## 2. Probar en local
+## 2. Verificación automática
+
+```powershell
+python scripts/verificar_servidor.py
+```
+
+Levanta un servidor **temporal**, con base de datos y claves de prueba, y ejecuta 18 pruebas: registro, envío de sesiones, archivos y portal. Al final debe decir `18/18 pruebas superadas`. No toca tu `server/.env` ni tus datos.
+
+## 2b. Probar a mano en local
 
 En `server/.env` cambia temporalmente `FENO_COOKIE_SECURE=false`, porque en local no hay HTTPS.
 
