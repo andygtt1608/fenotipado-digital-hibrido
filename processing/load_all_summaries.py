@@ -12,14 +12,20 @@ SUMMARY_DIR = (
 )
 
 
-def load_summaries(participant_id: str | None = None):
+def load_summaries(
+    participant_id: str | None = None,
+    include_server: bool = True,
+):
+    """
+    Une los resúmenes locales (data/processed/summaries) con las
+    sesiones recibidas por el servidor (si la base existe en esta PC).
+    Columna 'data_source': 'local' o 'servidor'. Si una sesión está en
+    ambos, se conserva la versión local.
+    """
 
     csv_files = list(
         SUMMARY_DIR.glob("summary_*.csv")
     )
-
-    if not csv_files:
-        return pd.DataFrame()
 
     dfs = []
 
@@ -28,7 +34,21 @@ def load_summaries(participant_id: str | None = None):
             df = pd.read_csv(file)
 
             if not df.empty:
+                df["data_source"] = "local"
                 dfs.append(df)
+
+        except Exception:
+            pass
+
+    if include_server:
+        try:
+            from processing.server_data import load_server_summaries
+
+            server_df = load_server_summaries()
+
+            if not server_df.empty:
+                server_df["data_source"] = "servidor"
+                dfs.append(server_df)
 
         except Exception:
             pass
@@ -38,8 +58,24 @@ def load_summaries(participant_id: str | None = None):
 
     result = pd.concat(
         dfs,
-        ignore_index=True
+        ignore_index=True,
+        sort=False
     )
+
+    dedupe_keys = [
+        key
+        for key in ["participant_id", "session_id", "task_type"]
+        if key in result.columns
+    ]
+
+    if len(dedupe_keys) == 3:
+        for key in dedupe_keys:
+            result[key] = result[key].astype(str)
+
+        result = result.drop_duplicates(
+            subset=dedupe_keys,
+            keep="first"
+        )
 
     # Filtro opcional por participante
     if participant_id is not None:

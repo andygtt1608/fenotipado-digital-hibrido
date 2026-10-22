@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import customtkinter as ctk
@@ -19,6 +21,7 @@ from processing.participant_history import (
     register_session,
     create_participant,
     find_participant_by_code,
+    save_participant_locally,
 )
 
 from processing.consent_manager import register_consent
@@ -35,7 +38,16 @@ from processing.arco_request_manager import (
     has_active_opposition,
 )
 
-from processing.api_client import send_session_summary
+from processing.api_client import (
+    ServerRejected,
+    ServerUnavailable,
+    flush_pending_sync,
+    load_client_config,
+    pending_count,
+    register_participant_remote,
+    send_session_summary,
+    verify_participant_remote,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "config" / "session_config.json"
@@ -111,11 +123,22 @@ class FenotipadoApp(ctk.CTk):
         self.current_participant_id = None
         self.privacy_accepted = False
 
+        # Despliegue híbrido
+        self.server_next_session = None
+        self.session_started_at = None
+        self._sync_running = False
+
         self.build_ui()
 
         self.after(
             300,
             self.show_privacy_notice
+        )
+
+        # Reenviar sesiones que quedaron pendientes en usos anteriores.
+        self.after(
+            2000,
+            self.sync_pending_in_background
         )
 
     def build_ui(self):
@@ -604,7 +627,43 @@ class FenotipadoApp(ctk.CTk):
 
     def create_new_participant(self):
         try:
-            participant = create_participant()
+            client_config = load_client_config()
+
+            try:
+                # El servidor asigna ID y código: evita que dos equipos
+                # distintos generen el mismo participant_id.
+                remote = register_participant_remote()
+                participant = save_participant_locally(
+                    remote["participant_id"],
+                    remote["access_code"],
+                )
+                self.server_next_session = remote.get("next_session_id")
+
+            except ServerUnavailable as connection_error:
+                if client_config.get("require_server_registration", True):
+                    messagebox.showerror(
+                        "Sin conexión con el servidor",
+                        (
+                            "No fue posible conectar con el servidor del "
+                            "estudio para registrarte.\n\n"
+                            "Verifica tu conexión a internet e inténtalo "
+                            "de nuevo. Si el problema continúa, contacta "
+                            "al equipo de investigación.\n\n"
+                            f"Detalle:\n{connection_error}"
+                        )
+                    )
+                    return
+
+                # Modo sin servidor (solo desarrollo o pruebas aisladas).
+                participant = create_participant()
+                self.server_next_session = None
+
+            except ServerRejected as rejected_error:
+                messagebox.showerror(
+                    "Registro no disponible",
+                    f"El servidor rechazó el registro:\n{rejected_error}"
+                )
+                return
 
             self.current_participant_id = participant["participant_id"]
 
@@ -645,7 +704,7 @@ class FenotipadoApp(ctk.CTk):
         if not self.current_participant_id:
             return
 
-        next_session = get_next_session_id(
+        next_session = self.next_session_id(
             self.current_participant_id
         )
 
@@ -666,6 +725,24 @@ class FenotipadoApp(ctk.CTk):
             text_color="#4ade80"
         )
 
+    def next_session_id(self, participant_id):
+        """
+        Siguiente sesión considerando el historial local y el del
+        servidor (un participante remoto puede cambiar de equipo).
+        """
+
+        local_next = get_next_session_id(participant_id)
+
+        candidates = [local_next]
+
+        if self.server_next_session:
+            candidates.append(self.server_next_session)
+
+        return max(
+            candidates,
+            key=lambda sid: int(sid[1:]) if sid[1:].isdigit() else 0
+        )
+
     def login_existing_participant(self):
         access_code = self.access_code_var.get().strip()
 
@@ -676,9 +753,30 @@ class FenotipadoApp(ctk.CTk):
             )
             return
 
-        participant = find_participant_by_code(
-            access_code
-        )
+        participant = None
+        self.server_next_session = None
+
+        try:
+            remote = verify_participant_remote(access_code)
+
+            if remote is not None:
+                participant = save_participant_locally(
+                    remote["participant_id"],
+                    access_code,
+                )
+                self.server_next_session = remote.get("next_session_id")
+
+        except ServerUnavailable:
+            # Sin conexión: se identifica con el registro local y la
+            # sesión se sincroniza cuando vuelva la conexión.
+            participant = find_participant_by_code(access_code)
+
+        except ServerRejected as rejected_error:
+            messagebox.showerror(
+                "Servidor",
+                f"No fue posible verificar el código:\n{rejected_error}"
+            )
+            return
 
         if participant is None:
             self.current_participant_id = None
@@ -702,7 +800,7 @@ class FenotipadoApp(ctk.CTk):
             participant["participant_id"]
         )
 
-        next_session = get_next_session_id(
+        next_session = self.next_session_id(
             self.current_participant_id
         )
 
@@ -757,7 +855,7 @@ class FenotipadoApp(ctk.CTk):
 
         participant_id = self.current_participant_id
 
-        session_id = get_next_session_id(
+        session_id = self.next_session_id(
             participant_id
         )
 
@@ -1210,6 +1308,8 @@ class FenotipadoApp(ctk.CTk):
 
             task_script = TASKS[self.task_var.get()]["script"]
 
+            self.session_started_at = time.time()
+
             self.logger_process = subprocess.Popen(
                 [sys.executable, str(LOGGER_SCRIPT)],
                 cwd=BASE_DIR
@@ -1306,11 +1406,38 @@ class FenotipadoApp(ctk.CTk):
                         participant_id=self.current_config["participant_id"],
                         session_id=self.current_config["session_id"],
                         task_type=self.current_config["task_type"],
+                        access_code=self.current_config.get("access_code", ""),
+                        session_started_at=self.session_started_at,
                     )
 
                     print(
                         "[SERVER] Sesión sincronizada:",
                         server_response
+                    )
+
+                    # La sesión ya existe en el servidor: la siguiente
+                    # se calcula a partir de ella.
+                    self.server_next_session = None
+
+                    self.sync_pending_in_background()
+
+                except ServerUnavailable as server_error:
+                    print(
+                        "[SERVER] Servidor no disponible; sesión en cola:",
+                        server_error
+                    )
+
+                    messagebox.showwarning(
+                        "Sincronización pendiente",
+                        (
+                            "La sesión fue procesada y guardada "
+                            "correctamente en este equipo.\n\n"
+                            "No fue posible enviarla al servidor en este "
+                            "momento. Quedó en cola y se enviará "
+                            "automáticamente la próxima vez que abras "
+                            "la aplicación con conexión.\n\n"
+                            "Los datos locales no se han perdido."
+                        )
                     )
 
                 except Exception as server_error:
@@ -1320,13 +1447,12 @@ class FenotipadoApp(ctk.CTk):
                     )
 
                     messagebox.showwarning(
-                        "Sincronización pendiente",
+                        "Sesión no sincronizada",
                         (
                             "La sesión fue procesada y guardada "
-                            "correctamente en este equipo.\n\n"
-                            "Sin embargo, no fue posible enviarla "
-                            "al servidor en este momento.\n\n"
-                            "Los datos locales no se han perdido.\n\n"
+                            "correctamente en este equipo, pero el "
+                            "servidor no la aceptó.\n\n"
+                            "Avisa al equipo de investigación.\n\n"
                             f"Detalle:\n{server_error}"
                         )
                     )
@@ -1389,6 +1515,28 @@ class FenotipadoApp(ctk.CTk):
                 "Error",
                 f"No se pudo ejecutar el pipeline:\n{e}"
             )
+
+    def sync_pending_in_background(self):
+        """
+        Reenvía en segundo plano las sesiones en cola, sin congelar
+        la interfaz.
+        """
+
+        if self._sync_running or pending_count() == 0:
+            return
+
+        self._sync_running = True
+
+        def worker():
+            try:
+                result = flush_pending_sync()
+                print("[SERVER] Cola de sincronización:", result)
+            except Exception as error:
+                print("[SERVER] Error al reenviar la cola:", error)
+            finally:
+                self._sync_running = False
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def stop_capture_only(self):
 

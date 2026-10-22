@@ -1,0 +1,9 @@
+# Servidor (tu PC): API + panel del investigador
+fastapi>=0.115
+uvicorn>=0.30
+pydantic>=2.7
+pandas>=2.2
+scikit-learn>=1.4
+streamlit>=1.36
+plotly>=5.22
+openpyxl>=3.1

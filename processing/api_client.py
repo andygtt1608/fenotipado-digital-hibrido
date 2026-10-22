@@ -1,159 +1,341 @@
+"""
+Cliente de la API de Fenotipado Digital (app de escritorio).
+
+Configuración: config/client_config.json (ver client_config.example.json)
+o variables de entorno FENO_SERVER_URL y FENO_DEVICE_KEY.
+
+Si el servidor no responde, la sesión queda en una cola local
+(data/pending_sync/) y se reenvía automáticamente después.
+"""
+
 from __future__ import annotations
 
 import csv
+import json
+import os
+import time
 from pathlib import Path
 
 import requests
 
 
-API_BASE_URL = "http://127.0.0.1:8000"
-
 BASE_DIR = Path(__file__).resolve().parent.parent
+CLIENT_CONFIG_PATH = BASE_DIR / "config" / "client_config.json"
 SUMMARY_DIR = BASE_DIR / "data" / "processed" / "summaries"
+PROCESSED_DIR = BASE_DIR / "data" / "processed"
+PENDING_DIR = BASE_DIR / "data" / "pending_sync"
 
-def load_session_summary(
-    participant_id: str,
-    session_id: str,
-    task_type: str,
-) -> dict:
+TIMEOUT_SEC = 15
+
+# Campos que la API acepta como columnas propias; el resto del resumen
+# viaja en extra_metrics.
+_TEXT_FIELDS = [
+    "participant_id", "session_id", "task_type", "task_difficulty", "condition",
+    "study_phase", "nback_form", "task_version", "pipeline_version",
+    "feature_version", "summary_version", "iad_version",
+    "observation_quality", "observation_quality_reason",
+]
+_INT_FIELDS = ["window_count"]
+_FLOAT_FIELDS = [
+    "observed_duration_sec", "iad_score", "behavioral_load_score", "activity_score",
+]
+
+
+class ServerUnavailable(Exception):
+    """El servidor no respondió (sin red, PC apagada, túnel caído)."""
+
+
+class ServerRejected(Exception):
+    """El servidor respondió con un error (código inválido, etc.)."""
+
+
+# ============================================================
+# CONFIGURACIÓN
+# ============================================================
+
+def load_client_config() -> dict:
+    config = {
+        "server_url": "http://127.0.0.1:8000",
+        "device_key": "",
+        "require_server_registration": True,
+        "upload_processed_files": True,
+    }
+
+    if CLIENT_CONFIG_PATH.exists():
+        with open(CLIENT_CONFIG_PATH, encoding="utf-8") as f:
+            config.update(json.load(f))
+
+    config["server_url"] = os.environ.get("FENO_SERVER_URL", config["server_url"]).rstrip("/")
+    config["device_key"] = os.environ.get("FENO_DEVICE_KEY", config["device_key"])
+
+    return config
+
+
+def _request(method: str, path: str, **kwargs) -> requests.Response:
+    config = load_client_config()
+
+    headers = kwargs.pop("headers", {})
+    headers["X-Device-Key"] = config["device_key"]
+
+    try:
+        response = requests.request(
+            method,
+            f"{config['server_url']}{path}",
+            headers=headers,
+            timeout=TIMEOUT_SEC,
+            **kwargs,
+        )
+    except requests.RequestException as error:
+        raise ServerUnavailable(str(error)) from error
+
+    # 5xx: servidor o túnel caído. 429: límite temporal. Ambos se reintentan.
+    if response.status_code >= 500 or response.status_code == 429:
+        raise ServerUnavailable(f"HTTP {response.status_code}")
+
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("detail", response.text)
+        except ValueError:
+            detail = response.text
+        raise ServerRejected(f"{detail} (HTTP {response.status_code})")
+
+    return response
+
+
+def check_server() -> bool:
+    try:
+        return _request("GET", "/health").ok
+    except (ServerUnavailable, ServerRejected):
+        return False
+
+
+# ============================================================
+# PARTICIPANTES
+# ============================================================
+
+def register_participant_remote() -> dict:
+    """Pide al servidor un participant_id y un código nuevos."""
+    return _request("POST", "/api/participants").json()
+
+
+def verify_participant_remote(access_code: str) -> dict | None:
     """
-    Carga el resumen procesado correspondiente a una sesión concreta.
+    Devuelve {"participant_id", "next_session_id"} o None si el
+    código no existe. Lanza ServerUnavailable si no hay conexión.
     """
 
-    summary_path = SUMMARY_DIR / (
-        f"summary_{participant_id}_{session_id}_{task_type}.csv"
-    )
+    try:
+        return _request(
+            "POST",
+            "/api/participants/verify",
+            json={"access_code": access_code},
+        ).json()
+    except ServerRejected as error:
+        if "HTTP 404" in str(error):
+            return None
+        raise
+
+
+# ============================================================
+# SESIONES
+# ============================================================
+
+def load_session_summary(participant_id: str, session_id: str, task_type: str) -> dict:
+    summary_path = SUMMARY_DIR / f"summary_{participant_id}_{session_id}_{task_type}.csv"
 
     if not summary_path.exists():
-        raise FileNotFoundError(
-            f"No se encontró el resumen de la sesión: {summary_path}"
-        )
+        raise FileNotFoundError(f"No se encontró el resumen de la sesión: {summary_path}")
 
     with open(summary_path, "r", encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f)
-        summary = next(reader, None)
+        summary = next(csv.DictReader(f), None)
 
     if summary is None:
-        raise ValueError(
-            f"El archivo de resumen está vacío: {summary_path}"
-        )
+        raise ValueError(f"El archivo de resumen está vacío: {summary_path}")
 
     return summary
+
+
+def _to_number(value):
+    try:
+        number = float(value)
+        return int(number) if number.is_integer() else number
+    except (TypeError, ValueError):
+        return value
+
+
+def build_payload(summary: dict, access_code: str) -> dict:
+    payload: dict = {"access_code": access_code}
+
+    for field in _TEXT_FIELDS:
+        payload[field] = summary.get(field) or ""
+
+    payload["task_version"] = payload["task_version"] or "legacy"
+
+    for field in _INT_FIELDS:
+        payload[field] = int(float(summary.get(field) or 0))
+
+    for field in _FLOAT_FIELDS:
+        payload[field] = float(summary.get(field) or 0)
+
+    payload["extra_metrics"] = {
+        key: _to_number(value)
+        for key, value in summary.items()
+        if key not in payload
+    }
+
+    return payload
+
+
+def collect_session_files(since_epoch: float | None) -> list[str]:
+    """
+    Archivos procesados generados durante la sesión: features por
+    ventana de 10 s, métricas de ventanas, resultados de la tarea y
+    resumen. No se envían los registros crudos (data/raw).
+    """
+
+    if since_epoch is None:
+        return []
+
+    files = []
+
+    for folder in (PROCESSED_DIR, PROCESSED_DIR / "tasks", SUMMARY_DIR):
+        if not folder.exists():
+            continue
+
+        for path in folder.glob("*.csv"):
+            if path.stat().st_mtime >= since_epoch - 2:
+                files.append(str(path))
+
+    return sorted(set(files))
+
+
+def _remote_file_name(path: Path) -> str:
+    try:
+        relative = path.relative_to(PROCESSED_DIR)
+    except ValueError:
+        return path.name
+
+    return "__".join(relative.parts)
+
+
+def _push(entry: dict) -> dict:
+    """Envía resumen + archivos. Lanza ServerUnavailable/ServerRejected."""
+
+    payload = entry["payload"]
+    response = _request("POST", "/api/sessions", json=payload).json()
+
+    uploaded = set(entry.get("uploaded", []))
+
+    for file_path in entry.get("files", []):
+        path = Path(file_path)
+
+        if file_path in uploaded or not path.exists():
+            continue
+
+        _request(
+            "PUT",
+            f"/api/sessions/{payload['participant_id']}/{payload['session_id']}"
+            f"/files/{_remote_file_name(path)}",
+            headers={
+                "X-Access-Code": payload["access_code"],
+                "Content-Type": "text/csv",
+            },
+            data=path.read_bytes(),
+        )
+
+        uploaded.add(file_path)
+        entry["uploaded"] = sorted(uploaded)
+
+    response["files_uploaded"] = len(uploaded)
+    return response
+
+
+def _pending_path(payload: dict) -> Path:
+    return PENDING_DIR / f"{payload['participant_id']}_{payload['session_id']}.json"
+
+
+def _save_pending(entry: dict) -> None:
+    PENDING_DIR.mkdir(parents=True, exist_ok=True)
+    path = _pending_path(entry["payload"])
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
 
 def send_session_summary(
     participant_id: str,
     session_id: str,
     task_type: str,
+    access_code: str,
+    session_started_at: float | None = None,
 ) -> dict:
     """
-    Carga el resumen procesado de una sesión y lo envía
-    al servidor de Fenotipado Digital.
+    Envía el resumen (y los archivos procesados) de una sesión.
+    Si el servidor no está disponible, la deja en cola y lanza
+    ServerUnavailable; los datos locales no se pierden.
     """
 
-    summary = load_session_summary(
-        participant_id=participant_id,
-        session_id=session_id,
-        task_type=task_type,
-    )
+    config = load_client_config()
+    summary = load_session_summary(participant_id, session_id, task_type)
 
-    return send_session(
-        participant_id=summary["participant_id"],
-        session_id=summary["session_id"],
-        task_type=summary["task_type"],
-        task_difficulty=summary["task_difficulty"],
-        condition=summary["condition"],
-        study_phase=summary["study_phase"],
-        nback_form=summary.get("nback_form", ""),
-        task_version=summary.get("task_version", "legacy"),
-        pipeline_version=summary.get("pipeline_version", ""),
-        feature_version=summary.get("feature_version", ""),
-        summary_version=summary.get("summary_version", ""),
-        iad_version=summary.get("iad_version", ""),
-        window_count=int(summary.get("window_count", 0) or 0),
-        observed_duration_sec=float(
-            summary.get("observed_duration_sec", 0) or 0
+    entry = {
+        "payload": build_payload(summary, access_code),
+        "files": (
+            collect_session_files(session_started_at)
+            if config.get("upload_processed_files", True)
+            else []
         ),
-        observation_quality=summary.get(
-            "observation_quality",
-            ""
-        ),
-        observation_quality_reason=summary.get(
-            "observation_quality_reason",
-            ""
-        ),
-        iad_score=float(summary.get("iad_score", 0) or 0),
-        behavioral_load_score=float(
-            summary.get("behavioral_load_score", 0) or 0
-        ),
-        activity_score=float(
-            summary.get("activity_score", 0) or 0
-        ),
-    )
-
-
-def send_session(
-    participant_id: str,
-    session_id: str,
-    task_type: str,
-    task_difficulty: str,
-    condition: str,
-    study_phase: str,
-    nback_form: str = "",
-    task_version: str = "legacy",
-
-    # Trazabilidad metodológica
-    pipeline_version: str | None = None,
-    feature_version: str | None = None,
-    summary_version: str | None = None,
-    iad_version: str | None = None,
-
-    # Calidad de observación
-    window_count: int | None = None,
-    observed_duration_sec: float | None = None,
-    observation_quality: str | None = None,
-    observation_quality_reason: str | None = None,
-
-    # Indicadores procesados
-    iad_score: float | None = None,
-    behavioral_load_score: float | None = None,
-    activity_score: float | None = None,
-) -> dict:
-    """
-    Envía los metadatos experimentales y los indicadores
-    procesados de una sesión a la API de Fenotipado Digital.
-    """
-
-    payload = {
-        "participant_id": participant_id,
-        "session_id": session_id,
-        "task_type": task_type,
-        "task_difficulty": task_difficulty,
-        "condition": condition,
-        "study_phase": study_phase,
-        "nback_form": nback_form,
-        "task_version": task_version,
-
-        "pipeline_version": pipeline_version,
-        "feature_version": feature_version,
-        "summary_version": summary_version,
-        "iad_version": iad_version,
-
-        "window_count": window_count,
-        "observed_duration_sec": observed_duration_sec,
-        "observation_quality": observation_quality,
-        "observation_quality_reason": observation_quality_reason,
-
-        "iad_score": iad_score,
-        "behavioral_load_score": behavioral_load_score,
-        "activity_score": activity_score,
+        "uploaded": [],
+        "queued_at": time.time(),
     }
 
-    response = requests.post(
-        f"{API_BASE_URL}/sessions",
-        json=payload,
-        timeout=10,
-    )
+    try:
+        return _push(entry)
+    except ServerUnavailable:
+        _save_pending(entry)
+        raise
 
-    response.raise_for_status()
 
-    return response.json()
+def pending_count() -> int:
+    return len(list(PENDING_DIR.glob("*.json"))) if PENDING_DIR.exists() else 0
+
+
+def flush_pending_sync() -> dict:
+    """
+    Reintenta las sesiones en cola. Devuelve un conteo:
+    {"sent", "pending", "rejected"}. Las rechazadas (p. ej. código
+    inválido) se mueven a data/pending_sync/rejected/ para revisión.
+    """
+
+    result = {"sent": 0, "pending": 0, "rejected": 0}
+
+    if not PENDING_DIR.exists():
+        return result
+
+    for path in sorted(PENDING_DIR.glob("*.json")):
+        entry = json.loads(path.read_text(encoding="utf-8"))
+
+        try:
+            _push(entry)
+            path.unlink()
+            result["sent"] += 1
+
+        except ServerUnavailable:
+            # Guardar progreso parcial de archivos y detener: sin servidor
+            # no tiene caso seguir intentando.
+            path.write_text(json.dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8")
+            result["pending"] = pending_count()
+            return result
+
+        except ServerRejected as error:
+            rejected_dir = PENDING_DIR / "rejected"
+            rejected_dir.mkdir(exist_ok=True)
+            entry["error"] = str(error)
+            (rejected_dir / path.name).write_text(
+                json.dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            path.unlink()
+            result["rejected"] += 1
+
+    result["pending"] = pending_count()
+    return result

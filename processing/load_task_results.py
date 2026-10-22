@@ -13,14 +13,23 @@ TASKS_DIR = (
 )
 
 
-def load_task_results():
+def load_task_results(include_server: bool = True):
 
-    if not TASKS_DIR.exists():
-        return pd.DataFrame()
-
-    files = list(
-        TASKS_DIR.glob("*.csv")
+    files = (
+        list(TASKS_DIR.glob("*.csv"))
+        if TASKS_DIR.exists()
+        else []
     )
+
+    # Resultados de tarea subidos al servidor por otros equipos.
+    if include_server:
+        try:
+            from processing.server_data import server_task_files
+
+            files.extend(server_task_files())
+
+        except Exception:
+            pass
 
     if not files:
         return pd.DataFrame()

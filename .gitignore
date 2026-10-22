@@ -47,3 +47,16 @@ restore_tests/
 server/*.db
 server/*.db-shm
 server/*.db-wal
+# ============================================================
+# DESPLIEGUE HÍBRIDO
+# ============================================================
+
+# Secretos del servidor y configuración de cada equipo cliente
+server/.env
+config/client_config.json
+
+# Archivos de sesión recibidos por el servidor
+server/uploads/
+
+# Cola local de sincronización (contiene códigos de acceso)
+data/pending_sync/

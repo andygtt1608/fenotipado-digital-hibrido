@@ -1,0 +1,6 @@
+{
+    "server_url": "https://fenotipado.TU-DOMINIO.com",
+    "device_key": "PEGA_AQUI_LA_CLAVE_DE_DISPOSITIVO",
+    "require_server_registration": true,
+    "upload_processed_files": true
+}

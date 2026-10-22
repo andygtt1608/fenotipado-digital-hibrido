@@ -1080,6 +1080,48 @@ if df.empty:
 
 
 # ============================================================
+# ORIGEN DE LOS DATOS (DESPLIEGUE HÍBRIDO)
+# ============================================================
+
+with st.expander("🌐 Origen de los datos: local y servidor", expanded=False):
+
+    from processing.server_data import server_participants
+
+    if "data_source" in df.columns:
+        source_counts = (
+            df["data_source"]
+            .value_counts()
+            .rename_axis("Origen")
+            .reset_index(name="Sesiones")
+        )
+        st.dataframe(source_counts, hide_index=True)
+
+    if "modality" in df.columns:
+        modality_counts = (
+            df["modality"]
+            .fillna("local (sin servidor)")
+            .value_counts()
+            .rename_axis("Modalidad")
+            .reset_index(name="Sesiones")
+        )
+        st.dataframe(modality_counts, hide_index=True)
+
+    participants_df = server_participants()
+
+    if participants_df.empty:
+        st.caption(
+            "No se encontró la base del servidor en esta PC; "
+            "solo se muestran los datos locales."
+        )
+    else:
+        st.caption(
+            f"Participantes registrados en el servidor: "
+            f"{(participants_df['status'] == 'active').sum()} activos, "
+            f"{(participants_df['status'] == 'cancelled').sum()} cancelados."
+        )
+
+
+# ============================================================
 # NORMALIZACIÓN BÁSICA
 # ============================================================
 

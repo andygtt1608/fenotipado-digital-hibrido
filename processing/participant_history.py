@@ -244,6 +244,36 @@ def create_participant() -> dict:
     }
 
 
+def save_participant_locally(participant_id: str, access_code: str) -> dict:
+    """
+    Guarda en el registro local un participante asignado por el
+    servidor (despliegue híbrido). Si ya existe, no lo duplica.
+    """
+
+    participant_id = normalize_participant_id(participant_id)
+    access_code = access_code.strip().upper()
+
+    for row in load_registry():
+        if row.get("participant_id", "").upper() == participant_id:
+            return row
+
+    file_exists = REGISTRY_FILE.exists()
+
+    with open(REGISTRY_FILE, "a", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=REGISTRY_FIELDNAMES)
+
+        if not file_exists:
+            writer.writeheader()
+
+        writer.writerow({
+            "participant_id": participant_id,
+            "access_code": access_code,
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+        })
+
+    return {"participant_id": participant_id, "access_code": access_code}
+
+
 def find_participant_by_code(access_code: str):
     code = access_code.strip().upper()
 

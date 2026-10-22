@@ -1,2 +1,3 @@
-pandas
-scikit-learn
+# Entorno de desarrollo completo (servidor + cliente)
+-r requirements-server.txt
+-r requirements-client.txt

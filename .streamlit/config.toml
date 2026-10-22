@@ -1,0 +1,7 @@
+# Los dashboards solo escuchan en esta computadora: nunca se exponen a la red.
+[server]
+address = "127.0.0.1"
+headless = true
+
+[browser]
+gatherUsageStats = false
