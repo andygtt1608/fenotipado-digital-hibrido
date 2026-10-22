@@ -133,8 +133,12 @@ Hazlo en tu PC con Windows, **después** de tener la URL fija del túnel, porque
 ```powershell
 pip install -r requirements-client.txt -r requirements-build.txt
 
-python scripts/build_exe.py --modalidad remoto      --server-url https://TU-URL-DEL-TUNEL
-python scripts/build_exe.py --modalidad laboratorio --server-url https://TU-URL-DEL-TUNEL
+# Pruebas (las sesiones se etiquetan como prepilot)
+python scripts/build_exe.py --modalidad remoto --server-url https://TU-URL-DEL-TUNEL
+
+# Recolección real (las sesiones se etiquetan como pilot)
+python scripts/build_exe.py --modalidad remoto      --server-url https://TU-URL-DEL-TUNEL --fase pilot
+python scripts/build_exe.py --modalidad laboratorio --server-url https://TU-URL-DEL-TUNEL --fase pilot
 ```
 
 La clave de cada modalidad se toma de `server/.env`. Cada comando tarda uno o dos minutos y genera:
@@ -205,7 +209,8 @@ La cancelación ahora tiene dos partes:
 ## 8. Pendientes antes de la recolección real
 
 - [x] **Empaquetar la app como .exe**: ver la sección 4b. Falta probarlo en una PC con Windows distinta a la tuya.
-- [ ] **Títulos de ventana** (`window_tracker.py`): hoy guarda hasta 120 caracteres del título, que pueden incluir asuntos de correo o nombres de chats. Es más delicado en equipos personales; conviene guardar solo la aplicación y su clasificación.
-- [ ] **Aviso de privacidad**: llenar la sección "Transferencias", declarar dónde se almacenan los datos (tu PC y el túnel) y corregir el nombre de la institución. Confirmar con el comité de ética si este cambio de método requiere una enmienda al protocolo.
+- [x] **Títulos de ventana**: `window_tracker.py` ya no guarda ni imprime el título de la ventana; solo la aplicación y su clasificación. La columna `window_title` se conserva vacía para no cambiar el formato de los archivos. Las sesiones capturadas antes del cambio sí pueden tener títulos: revísalas antes de compartir datos.
+- [x] **Aviso de privacidad** (v1.1): institución corregida, sección Transferencias, almacenamiento y transmisión, modalidad remota, portal y títulos de ventana. La app pide aceptar de nuevo a quien aceptó la v1.0. Cada sesión enviada incluye la versión del aviso aceptada y la fecha (`consent_notice_version`, `consent_timestamp` en tu panel). **Valídalo con la unidad de transparencia y el comité de ética antes de la recolección real.**
+- [ ] **Solicitudes ARCO en modalidad remota**: las que se registran en la app se guardan solo en el equipo del participante. Por ahora el manual les pide enviarlas también por correo.
 - [ ] **Historial de git**: si alguna vez se versionaron `data/participants/` o `config/session_config.json`, hay que purgarlos con `git filter-repo` y rotar esos códigos.
 - [ ] **Rotación de formas del N-Back** (A, B, C): se calcula con el historial local. Si un participante remoto cambia de equipo, la rotación se reinicia.

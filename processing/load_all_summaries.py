@@ -72,9 +72,13 @@ def load_summaries(
         for key in dedupe_keys:
             result[key] = result[key].astype(str)
 
-        result = result.drop_duplicates(
-            subset=dedupe_keys,
-            keep="first"
+        # Si una sesión existe en local y en el servidor, se combina:
+        # prevalece el valor local y las columnas que solo trae el
+        # servidor (modalidad, consentimiento...) se conservan.
+        result = (
+            result
+            .groupby(dedupe_keys, sort=False, as_index=False, dropna=False)
+            .first()
         )
 
     # Filtro opcional por participante

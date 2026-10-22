@@ -183,6 +183,21 @@ def build_payload(summary: dict, access_code: str) -> dict:
         if key not in payload
     }
 
+    # Constancia del consentimiento (versión del aviso y fecha de aceptación).
+    try:
+        from processing.consent_manager import latest_consent
+
+        consent = latest_consent(payload["participant_id"])
+    except Exception:
+        consent = None
+
+    payload["extra_metrics"]["consent_notice_version"] = (
+        consent["notice_version"] if consent else ""
+    )
+    payload["extra_metrics"]["consent_timestamp"] = (
+        consent["timestamp"] if consent else ""
+    )
+
     return payload
 
 
