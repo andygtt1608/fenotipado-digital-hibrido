@@ -1,0 +1,49 @@
+__pycache__/
+*.pyc
+
+.venv/
+venv/
+
+.idea/
+.vscode/
+
+*.log
+
+# ============================================================
+# DATOS LOCALES Y SENSIBLES DEL ESTUDIO
+# ============================================================
+
+# Registro de participantes, consentimientos y solicitudes ARCO
+data/participants/
+
+# Datos generados por las sesiones
+data/raw/
+data/processed/
+
+# Archivos de sesiones antiguas o generadas directamente en data/
+data/session_*.csv
+
+# Exportaciones y expedientes ARCO
+data/arco_exports/
+data/arco_cancellations/
+
+# ============================================================
+# CONFIGURACIÓN LOCAL DE SESIÓN
+# ============================================================
+
+config/session_config.json
+
+# ============================================================
+# RESPALDOS Y RESTAURACIONES LOCALES
+# ============================================================
+
+backups/
+restore_tests/
+
+# ============================================================
+# BASE DE DATOS LOCAL DEL SERVIDOR
+# ============================================================
+
+server/*.db
+server/*.db-shm
+server/*.db-wal

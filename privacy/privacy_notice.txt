@@ -1,0 +1,68 @@
+AVISO DE PRIVACIDAD INTEGRAL
+Prototipo de Fenotipado Digital
+
+Responsable del proyecto de investigación:
+Andrea Fernanda Pérez Estrada, estudiante de la Maestría en Informática y
+Tecnologías Computacionales.
+
+Director o tutor de tesis:
+Dr. Carlos Argelio Arévalo Mercado
+
+Institución:
+Benemérita Universidad Autónomma de Aguascalientes
+
+Domicilio:
+Av. Universidad 940, Ciudad Universitaria, Universidad Autónoma de 
+Aguascalientes, 20100 Aguascalientes, Ags.
+
+Finalidad del tratamiento:
+Los datos recopilados serán utilizados exclusivamente con fines de investigación académica para analizar patrones de interacción humano-computadora durante la realización de tareas cognitivas.
+
+Datos recopilados:
+- Identificador pseudonimizado del participante.
+- Identificador de sesión.
+- Registros de interacción con teclado, sin almacenar el texto literal escrito.
+- Movimientos, clics y desplazamientos del mouse.
+- Cambios de ventana y aplicaciones activas.
+- Tiempos de interacción y pausas.
+- Resultados de las tareas cognitivas.
+- Indicadores derivados de atención, actividad y respuesta conductual.
+
+El prototipo no almacena contraseñas ni el contenido textual de las teclas presionadas.
+
+Finalidades:
+- Analizar patrones de interacción durante tareas cognitivas.
+- Comparar variaciones entre tareas con diferentes niveles de demanda mental.
+- Analizar cambios longitudinales entre sesiones del mismo participante.
+- Generar resultados agregados para investigación académica.
+
+Los datos no serán utilizados para fines comerciales ni para la toma automatizada de decisiones clínicas.
+
+Conservación:
+Los datos serán conservados durante el periodo necesario para el desarrollo, análisis y conclusión del proyecto de investigación, y posteriormente eliminados o anonimizados conforme al protocolo de investigación aprobado.
+
+Transferencias:
+
+
+Derechos ARCO:
+La persona participante puede solicitar Acceso, Rectificación, Cancelación u Oposición respecto del tratamiento de sus datos personales.
+
+Las solicitudes podrán enviarse a:
+al243865@edu.uaa.mx
+
+La solicitud deberá incluir información suficiente para identificar el registro correspondiente y describir el derecho que desea ejercer.
+
+Revocación del consentimiento:
+La persona participante podrá solicitar la revocación de su consentimiento mediante el mismo medio señalado para el ejercicio de derechos ARCO.
+
+Cambios al aviso:
+Cualquier modificación a este aviso será comunicada mediante al243865@edu.uaa.mx.
+
+Participación voluntaria:
+La participación es voluntaria y la persona puede retirarse del estudio conforme a las condiciones establecidas en el protocolo de investigación.
+
+Importante:
+Este prototipo es una herramienta experimental de investigación y no realiza diagnósticos médicos ni determina si una persona tiene TDAH.
+
+Versión del aviso: 1.0
+Fecha: 01 de septiembre del 2026
