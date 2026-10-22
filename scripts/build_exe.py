@@ -63,8 +63,13 @@ PARTICIPANT_README = """FENOTIPADO DIGITAL - Instrucciones para participantes
    conexión durante una sesión, los datos se guardan en tu equipo y se
    envían solos la próxima vez que abras la aplicación.
 
-6. No borres la carpeta hasta que el equipo de investigación te avise
+6. Durante la tarea NO presiones Esc, F8, F9 ni F10, no uses el botón
+   "Cancelar" y no cierres la aplicación: eso interrumpe el registro.
+
+7. No borres la carpeta hasta que el equipo de investigación te avise
    que el estudio terminó.
+
+Consulta el Manual del participante para ver todos los pasos.
 
 Para ver tus resultados usa el botón "Ver mis resultados" en la
 aplicación. Ante cualquier duda, contacta al equipo de investigación.
@@ -120,6 +125,15 @@ def main() -> None:
     parser.add_argument("--modalidad", required=True, choices=["laboratorio", "remoto"])
     parser.add_argument("--server-url", required=True, help="URL pública del servidor (túnel)")
     parser.add_argument("--device-key", default="", help="Por defecto se toma de server/.env")
+    parser.add_argument(
+        "--fase",
+        default="prepilot",
+        choices=["prepilot", "pilot"],
+        help=(
+            "Fase con la que se etiquetan las sesiones. prepilot (por defecto) "
+            "para pruebas; pilot solo para la recolección real."
+        ),
+    )
     args = parser.parse_args()
 
     if os.name != "nt":
@@ -154,13 +168,14 @@ def main() -> None:
                 "require_server_registration": True,
                 "upload_processed_files": True,
                 "results_portal": True,
+                "study_phase": args.fase,
             },
             indent=4,
         ),
         encoding="utf-8",
     )
 
-    print(f"Compilando {APP_NAME} ({args.modalidad}) -> {server_url}\n")
+    print(f"Compilando {APP_NAME} ({args.modalidad}, fase {args.fase}) -> {server_url}\n")
 
     env = os.environ.copy()
     env["FENO_BUILD_CONFIG"] = str(config_path)

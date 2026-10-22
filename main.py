@@ -75,7 +75,14 @@ CONFIG_PATH = BASE_DIR / "config" / "session_config.json"
 # "development" -> desarrollo del prototipo
 # "prepilot"    -> pruebas técnicas y prepiloto
 # "pilot"       -> estudio piloto real
-STUDY_PHASE = "prepilot"
+VALID_STUDY_PHASES = {"development", "prepilot", "pilot"}
+
+# Se toma de config/client_config.json ("study_phase"); el .exe la trae
+# definida desde la compilación (scripts/build_exe.py --fase).
+STUDY_PHASE = load_client_config().get("study_phase", "prepilot")
+
+if STUDY_PHASE not in VALID_STUDY_PHASES:
+    STUDY_PHASE = "prepilot"
 
 LOGGER_SCRIPT = BASE_DIR / "logger" / "logger_v2.py"
 WINDOW_TRACKER_SCRIPT = BASE_DIR / "logger" / "window_tracker.py"

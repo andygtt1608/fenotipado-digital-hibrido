@@ -18,7 +18,9 @@ CONSENT_FILE = (
     / "consent_log.csv"
 )
 
-NOTICE_VERSION = "1.0"
+# Debe coincidir con "Versión del aviso" en privacy/privacy_notice.txt.
+# Al cambiarla, la app pide aceptar de nuevo el aviso actualizado.
+NOTICE_VERSION = "1.1"
 
 FIELDNAMES = [
     "participant_id",
@@ -148,3 +150,29 @@ def register_consent(
         })
 
     return True
+
+def latest_consent(participant_id: str) -> dict | None:
+    """
+    Último consentimiento aceptado por el participante (versión y
+    fecha). Se envía al servidor con cada sesión para que la
+    investigadora tenga constancia también en participación remota.
+    """
+
+    participant_id = participant_id.strip().upper()
+
+    accepted = [
+        row
+        for row in load_consents()
+        if row.get("participant_id", "").strip().upper() == participant_id
+        and row.get("accepted", "").strip().lower() == "true"
+    ]
+
+    if not accepted:
+        return None
+
+    last = accepted[-1]
+
+    return {
+        "notice_version": last.get("notice_version", ""),
+        "timestamp": last.get("timestamp", ""),
+    }

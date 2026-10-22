@@ -9,26 +9,27 @@ Director o tutor de tesis:
 Dr. Carlos Argelio Arévalo Mercado
 
 Institución:
-Benemérita Universidad Autónomma de Aguascalientes
+Universidad Autónoma de Aguascalientes
 
 Domicilio:
-Av. Universidad 940, Ciudad Universitaria, Universidad Autónoma de 
+Av. Universidad 940, Ciudad Universitaria, Universidad Autónoma de
 Aguascalientes, 20100 Aguascalientes, Ags.
 
 Finalidad del tratamiento:
 Los datos recopilados serán utilizados exclusivamente con fines de investigación académica para analizar patrones de interacción humano-computadora durante la realización de tareas cognitivas.
 
 Datos recopilados:
-- Identificador pseudonimizado del participante.
+- Identificador pseudonimizado del participante (por ejemplo, P012) y código de acceso.
 - Identificador de sesión.
 - Registros de interacción con teclado, sin almacenar el texto literal escrito.
 - Movimientos, clics y desplazamientos del mouse.
-- Cambios de ventana y aplicaciones activas.
+- Aplicación activa durante la tarea (por ejemplo, "chrome.exe") y su clasificación como relacionada con la tarea, posible distractor u otra. No se registra el título de las ventanas ni su contenido.
 - Tiempos de interacción y pausas.
 - Resultados de las tareas cognitivas.
 - Indicadores derivados de atención, actividad y respuesta conductual.
+- Modalidad de participación (presencial o remota).
 
-El prototipo no almacena contraseñas ni el contenido textual de las teclas presionadas.
+El prototipo no almacena contraseñas, el contenido textual de las teclas presionadas, capturas de pantalla, audio ni video.
 
 Finalidades:
 - Analizar patrones de interacción durante tareas cognitivas.
@@ -38,11 +39,28 @@ Finalidades:
 
 Los datos no serán utilizados para fines comerciales ni para la toma automatizada de decisiones clínicas.
 
+Modalidades de participación y almacenamiento:
+La participación puede ser presencial, en equipos de laboratorio de la Universidad, o remota, en el equipo de cómputo de la persona participante.
+
+En el equipo donde se realiza la tarea, la aplicación guarda los registros de la sesión dentro de su propia carpeta. Al finalizar cada tarea, la aplicación envía al servidor del proyecto únicamente:
+- el identificador pseudonimizado y los datos de la sesión;
+- el resumen de indicadores de la sesión;
+- archivos procesados: métricas por intervalos de 10 segundos, métricas de cambio de aplicación y resultados de la tarea.
+
+Los registros detallados de teclado y mouse permanecen en el equipo donde se realizó la tarea y no se envían al servidor.
+
+El servidor del proyecto es un equipo de cómputo bajo resguardo de la responsable. La información viaja cifrada (HTTPS) a través de un túnel seguro (Tailscale Funnel); el cifrado termina en el servidor del proyecto. El código de acceso no se guarda en texto legible en el servidor.
+
+Consulta de resultados:
+La persona participante puede consultar sus propios resultados en el portal del estudio, ingresando con su código de acceso. Cada persona solo puede ver la información de sus propias sesiones.
+
 Conservación:
 Los datos serán conservados durante el periodo necesario para el desarrollo, análisis y conclusión del proyecto de investigación, y posteriormente eliminados o anonimizados conforme al protocolo de investigación aprobado.
 
-Transferencias:
+En participación remota, al concluir el estudio la persona participante puede eliminar la carpeta de la aplicación de su equipo; esto borra la copia local de sus registros.
 
+Transferencias:
+No se realizan transferencias de datos personales a terceros. Los resultados de la investigación se difundirán únicamente de forma agregada, sin permitir la identificación de ninguna persona participante.
 
 Derechos ARCO:
 La persona participante puede solicitar Acceso, Rectificación, Cancelación u Oposición respecto del tratamiento de sus datos personales.
@@ -50,13 +68,13 @@ La persona participante puede solicitar Acceso, Rectificación, Cancelación u O
 Las solicitudes podrán enviarse a:
 al243865@edu.uaa.mx
 
-La solicitud deberá incluir información suficiente para identificar el registro correspondiente y describir el derecho que desea ejercer.
+La solicitud deberá incluir información suficiente para identificar el registro correspondiente (por ejemplo, el identificador de participante) y describir el derecho que desea ejercer.
 
 Revocación del consentimiento:
 La persona participante podrá solicitar la revocación de su consentimiento mediante el mismo medio señalado para el ejercicio de derechos ARCO.
 
 Cambios al aviso:
-Cualquier modificación a este aviso será comunicada mediante al243865@edu.uaa.mx.
+Cualquier modificación a este aviso será comunicada mediante al243865@edu.uaa.mx y se mostrará en la aplicación, que solicitará aceptar nuevamente la versión actualizada.
 
 Participación voluntaria:
 La participación es voluntaria y la persona puede retirarse del estudio conforme a las condiciones establecidas en el protocolo de investigación.
@@ -64,5 +82,5 @@ La participación es voluntaria y la persona puede retirarse del estudio conform
 Importante:
 Este prototipo es una herramienta experimental de investigación y no realiza diagnósticos médicos ni determina si una persona tiene TDAH.
 
-Versión del aviso: 1.0
-Fecha: 01 de septiembre del 2026
+Versión del aviso: 1.1
+Fecha: 21 de octubre del 2026
