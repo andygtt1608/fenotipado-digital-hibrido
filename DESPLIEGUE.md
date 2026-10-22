@@ -124,7 +124,42 @@ En cada equipo, crea `config/client_config.json` a partir del ejemplo:
 - **Equipos remotos**: usan la clave `remoto`.
 - Con `require_server_registration: true`, la app no deja registrar a un participante nuevo sin conexión. Esto evita IDs duplicados. Un participante que ya existe sí puede hacer su sesión sin conexión; se sincroniza después.
 
-Dependencias del cliente: `pip install -r requirements-client.txt`. El empaquetado como .exe está pendiente (ver la sección 8).
+Dependencias del cliente: `pip install -r requirements-client.txt`. Así se configura un equipo que corre la app con Python; para distribuirla a participantes usa el .exe de la sección 4b.
+
+## 4b. Compilar el .exe para participantes
+
+Hazlo en tu PC con Windows, **después** de tener la URL fija del túnel, porque la URL queda grabada dentro del paquete.
+
+```powershell
+pip install -r requirements-client.txt -r requirements-build.txt
+
+python scripts/build_exe.py --modalidad remoto      --server-url https://TU-URL-DEL-TUNEL
+python scripts/build_exe.py --modalidad laboratorio --server-url https://TU-URL-DEL-TUNEL
+```
+
+La clave de cada modalidad se toma de `server/.env`. Cada comando tarda uno o dos minutos y genera:
+
+- `dist\FenotipadoDigital_remoto.zip`: para enviar a los participantes a distancia.
+- `dist\FenotipadoDigital_laboratorio.zip`: para instalar en los equipos del laboratorio.
+
+Cada zip contiene la carpeta `FenotipadoDigital` con el `.exe`, su configuración y un `LEEME.txt` con instrucciones para el participante. **No incluye** tus datos, tu base del servidor ni `server/.env`; el script lo verifica y se detiene si encuentra algo así.
+
+Cómo funciona por dentro: el `.exe` se lanza a sí mismo con `--run-script` para correr el logger, el rastreador de ventanas, las tareas y el pipeline como procesos separados, igual que con Python. Los mensajes de cada proceso quedan en `FenotipadoDigital\data\logs\`. Si un participante reporta un problema, pídele esa carpeta.
+
+**Antes de enviarlo a participantes**, pruébalo en una PC distinta a la tuya:
+
+1. Descomprime, abre `FenotipadoDigital.exe`, regístrate y haz una tarea completa.
+2. Revisa que la sesión aparezca en tu panel y en el portal (botón **"Ver mis resultados"**).
+3. Verifica que se hayan creado `data\raw\session_*.csv` y `data\raw\window_session_*.csv`. Si faltan, el logger o el rastreador no arrancaron: revisa `data\logs\logger_v2.log` y `window_tracker.log`.
+
+**Avisos de Windows:**
+
+- **SmartScreen.** Puede mostrar "Windows protegió tu PC" porque el .exe no tiene firma comercial: Más información → Ejecutar de todos modos. Ya viene explicado en el `LEEME.txt`.
+- **Antivirus.** Algunos pueden marcar la app porque captura teclado y mouse en todo el sistema. Si pasa en el laboratorio, agrega una exclusión para la carpeta. Para participantes remotos, avísales con anticipación en la invitación.
+
+**Si cambias la URL o una clave**, vuelve a compilar y reenvía el zip. Para actualizar a un participante, que reemplace los archivos **sin borrar** su carpeta `data\`.
+
+**Sobre la clave de dispositivo dentro del .exe.** Cualquiera con el zip podría extraerla. No es grave: la clave solo filtra tráfico al azar de internet, y lo que protege los datos de cada persona es su código de acceso. Si sospechas un abuso, cambia esa clave en `server/.env`, reinicia el servidor y vuelve a compilar.
 
 ## 5. Durante la recolección
 
@@ -169,7 +204,7 @@ La cancelación ahora tiene dos partes:
 
 ## 8. Pendientes antes de la recolección real
 
-- [ ] **Empaquetar la app como .exe** (PyInstaller) para los participantes remotos. Hay que ajustar cómo `main.py` lanza el logger, el tracker y las tareas: dentro de un .exe, `sys.executable` ya no es Python.
+- [x] **Empaquetar la app como .exe**: ver la sección 4b. Falta probarlo en una PC con Windows distinta a la tuya.
 - [ ] **Títulos de ventana** (`window_tracker.py`): hoy guarda hasta 120 caracteres del título, que pueden incluir asuntos de correo o nombres de chats. Es más delicado en equipos personales; conviene guardar solo la aplicación y su clasificación.
 - [ ] **Aviso de privacidad**: llenar la sección "Transferencias", declarar dónde se almacenan los datos (tu PC y el túnel) y corregir el nombre de la institución. Confirmar con el comité de ética si este cambio de método requiere una enmienda al protocolo.
 - [ ] **Historial de git**: si alguna vez se versionaron `data/participants/` o `config/session_config.json`, hay que purgarlos con `git filter-repo` y rotar esos códigos.

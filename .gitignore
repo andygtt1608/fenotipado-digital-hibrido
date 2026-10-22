@@ -60,3 +60,7 @@ server/uploads/
 
 # Cola local de sincronización (contiene códigos de acceso)
 data/pending_sync/
+
+# Empaquetado (.exe)
+build/
+dist/

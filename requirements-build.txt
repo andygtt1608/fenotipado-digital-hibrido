@@ -1,0 +1,2 @@
+# Herramienta de empaquetado de la app de escritorio (solo en la PC que compila)
+pyinstaller>=6.3

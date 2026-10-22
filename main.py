@@ -10,7 +10,23 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from pathlib import Path
+
+# ---------------------------------------------------------
+# Modo .exe: si este proceso fue lanzado para ejecutar un
+# script auxiliar (logger, tarea, pipeline...), se ejecuta
+# aquí y termina, sin abrir la ventana principal.
+# ---------------------------------------------------------
+from processing.runtime import (
+    dispatch_if_requested,
+    is_frozen,
+    python_command,
+    subprocess_flags,
+)
+
+if __name__ == "__main__":
+    dispatch_if_requested()
 
 import customtkinter as ctk
 from tkinter import messagebox
@@ -206,7 +222,11 @@ class FenotipadoApp(ctk.CTk):
 
         ctk.CTkButton(
             sidebar,
-            text="Abrir dashboard manualmente",
+            text=(
+                "📊 Ver mis resultados"
+                if self.use_results_portal()
+                else "Abrir dashboard manualmente"
+            ),
             height=42,
             fg_color="#7c3aed",
             hover_color="#6d28d9",
@@ -1311,18 +1331,21 @@ class FenotipadoApp(ctk.CTk):
             self.session_started_at = time.time()
 
             self.logger_process = subprocess.Popen(
-                [sys.executable, str(LOGGER_SCRIPT)],
-                cwd=BASE_DIR
+                python_command(LOGGER_SCRIPT),
+                cwd=BASE_DIR,
+                **subprocess_flags()
             )
 
             self.window_process = subprocess.Popen(
-                [sys.executable, str(WINDOW_TRACKER_SCRIPT)],
-                cwd=BASE_DIR
+                python_command(WINDOW_TRACKER_SCRIPT),
+                cwd=BASE_DIR,
+                **subprocess_flags()
             )
 
             self.task_process = subprocess.Popen(
-                [sys.executable, str(task_script)],
-                cwd=BASE_DIR
+                python_command(task_script),
+                cwd=BASE_DIR,
+                **subprocess_flags()
             )
 
             self.after(
@@ -1370,12 +1393,10 @@ class FenotipadoApp(ctk.CTk):
         try:
 
             subprocess.run(
-                [
-                    sys.executable,
-                    str(PIPELINE_SCRIPT)
-                ],
+                python_command(PIPELINE_SCRIPT),
                 cwd=BASE_DIR,
-                check=True
+                check=True,
+                **subprocess_flags()
             )
 
             self.set_status(
@@ -1502,7 +1523,11 @@ class FenotipadoApp(ctk.CTk):
                 (
                     "La tarea terminó correctamente.\n\n"
                     "Los datos fueron procesados automáticamente.\n\n"
-                    "¿Quieres abrir el dashboard ahora?"
+                    + (
+                        "¿Quieres ver tus resultados ahora?"
+                        if self.use_results_portal()
+                        else "¿Quieres abrir el dashboard ahora?"
+                    )
                 )
             )
 
@@ -1572,8 +1597,9 @@ class FenotipadoApp(ctk.CTk):
     def run_pipeline(self):
         try:
             self.pipeline_process = subprocess.Popen(
-                [sys.executable, str(PIPELINE_SCRIPT)],
-                cwd=BASE_DIR
+                python_command(PIPELINE_SCRIPT),
+                cwd=BASE_DIR,
+                **subprocess_flags()
             )
 
             self.set_status("procesando datos", "#38bdf8")
@@ -1587,7 +1613,24 @@ class FenotipadoApp(ctk.CTk):
             self.set_status("error", "#ef4444")
             messagebox.showerror("Error", f"No se pudo ejecutar el pipeline:\n{e}")
 
+    def use_results_portal(self):
+        """
+        En el .exe de participantes los resultados se consultan en el
+        portal web del servidor (Streamlit no se incluye en el paquete).
+        """
+
+        return is_frozen() or load_client_config().get("results_portal", False)
+
     def open_dashboard(self):
+        if self.use_results_portal():
+            portal_url = f"{load_client_config()['server_url']}/portal"
+
+            webbrowser.open(portal_url)
+
+            self.set_status("resultados abiertos en el navegador", "#a78bfa")
+
+            return
+
         try:
             self.dashboard_process = subprocess.Popen(
                 [sys.executable, "-m", "streamlit", "run", str(DASHBOARD_SCRIPT)],
@@ -1610,12 +1653,10 @@ class FenotipadoApp(ctk.CTk):
         try:
 
             subprocess.run(
-                [
-                    sys.executable,
-                    str(REPORT_GENERATOR)
-                ],
+                python_command(REPORT_GENERATOR),
                 cwd=BASE_DIR,
-                check=True
+                check=True,
+                **subprocess_flags()
             )
 
             messagebox.showinfo(

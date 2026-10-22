@@ -2,6 +2,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from processing.runtime import python_command, subprocess_flags
+
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -28,9 +30,10 @@ def get_latest_file(pattern: str):
 
 def run_script(script_path: Path, input_file: Path):
     subprocess.run(
-        [sys.executable, str(script_path), str(input_file)],
+        python_command(script_path, str(input_file)),
         cwd=BASE_DIR,
-        check=True
+        check=True,
+        **subprocess_flags()
     )
 
 
