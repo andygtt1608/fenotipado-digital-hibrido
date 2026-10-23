@@ -167,6 +167,7 @@ def main() -> None:
                 "device_key": device_key,
                 "require_server_registration": True,
                 "upload_processed_files": True,
+                "upload_raw_files": True,
                 "results_portal": True,
                 "study_phase": args.fase,
             },

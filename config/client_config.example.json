@@ -3,5 +3,6 @@
     "device_key": "PEGA_AQUI_LA_CLAVE_DE_DISPOSITIVO",
     "require_server_registration": true,
     "upload_processed_files": true,
+    "upload_raw_files": true,
     "study_phase": "prepilot"
 }
