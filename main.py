@@ -41,6 +41,12 @@ from processing.participant_history import (
 )
 
 from processing.consent_manager import register_consent
+from processing.study_protocol import (
+    SESSIONS_PER_PARTICIPANT,
+    session_number,
+    task_for_session,
+)
+from processing.nasa_tlx import ask_nasa_tlx, save_tlx
 from processing.backup_manager import (
     create_backup,
     verify_backup,
@@ -381,13 +387,17 @@ class FenotipadoApp(ctk.CTk):
             font=ctk.CTkFont(size=14, weight="bold")
         ).grid(row=4, column=0, padx=20, pady=14, sticky="w")
 
-        task_menu = ctk.CTkOptionMenu(
+        self.task_menu = ctk.CTkOptionMenu(
             form,
             values=list(TASKS.keys()),
             variable=self.task_var,
             command=lambda _: self.update_task_info()
         )
-        task_menu.grid(row=4, column=1, padx=20, pady=14, sticky="ew")
+        self.task_menu.grid(row=4, column=1, padx=20, pady=14, sticky="ew")
+
+        if self.counterbalanced():
+            # En el protocolo la tarea la asigna la app, no el participante.
+            self.task_menu.configure(state="disabled")
 
         self.task_info = ctk.CTkLabel(
             main_area,
@@ -716,6 +726,8 @@ class FenotipadoApp(ctk.CTk):
                 )
             )
 
+            self.offer_initial_form()
+
         except Exception as e:
             messagebox.showerror(
                 "Error",
@@ -750,6 +762,114 @@ class FenotipadoApp(ctk.CTk):
                 f"Próxima sesión: {next_session}"
             ),
             text_color="#4ade80"
+        )
+
+        self.apply_task_assignment()
+
+    # ---------------------------------------------------------
+    # Protocolo intrasujetos (ver processing/study_protocol.py)
+    # ---------------------------------------------------------
+
+    def counterbalanced(self):
+        return (
+            load_client_config().get("task_assignment", "counterbalanced")
+            == "counterbalanced"
+        )
+
+    def assigned_task(self):
+        """
+        (nombre de la tarea en TASKS, número de sesión) que le toca al
+        participante actual, o (None, número) si ya completó las tres.
+        """
+
+        session_id = self.next_session_id(self.current_participant_id)
+
+        try:
+            number = session_number(session_id)
+            task_type = task_for_session(self.current_participant_id, session_id)
+        except ValueError:
+            # Identificador con formato antiguo: se deja elegir la tarea.
+            self.task_menu.configure(state="normal")
+            return self.task_var.get(), 0
+
+        if task_type is None:
+            return None, number
+
+        task_name = next(
+            name for name, info in TASKS.items()
+            if info["task_type"] == task_type
+        )
+
+        return task_name, number
+
+    def apply_task_assignment(self):
+        if not self.counterbalanced() or not self.current_participant_id:
+            return
+
+        task_name, number = self.assigned_task()
+
+        if task_name is None:
+            self.task_info.configure(
+                text=(
+                    "Completaste las "
+                    f"{SESSIONS_PER_PARTICIPANT} tareas del estudio. ¡Gracias!"
+                ),
+                text_color="#4ade80"
+            )
+            return
+
+        self.task_var.set(task_name)
+
+        self.task_info.configure(
+            text=(
+                f"Tarea {number} de {SESSIONS_PER_PARTICIPANT}: "
+                f"{task_name} · {TASKS[task_name]['label']}"
+            ),
+            text_color="#93c5fd"
+        )
+
+    def offer_form(self, config_key, title, message):
+        """
+        Ofrece abrir un formulario externo (Google/Microsoft Forms)
+        configurado en client_config.json. En la URL, {participant_id}
+        se reemplaza por el número del participante (prellenado).
+        """
+
+        url = load_client_config().get(config_key, "")
+
+        if not url or not self.current_participant_id:
+            return
+
+        url = url.replace("{participant_id}", self.current_participant_id)
+
+        if messagebox.askyesno(title, message):
+            webbrowser.open(url)
+
+    def offer_initial_form(self):
+        self.offer_form(
+            "pre_session_form_url",
+            "Cuestionario inicial",
+            (
+                "Antes de empezar las tareas, responde el cuestionario "
+                "inicial (unos 5 minutos).\n\n"
+                f"Tu número de participante es {self.current_participant_id}. "
+                "Escríbelo en el cuestionario; nunca escribas tu nombre.\n\n"
+                "¿Abrir el cuestionario ahora?"
+            )
+        )
+
+    def offer_final_form(self):
+        self.offer_form(
+            "post_study_form_url",
+            "Cuestionario final",
+            (
+                f"Completaste las {SESSIONS_PER_PARTICIPANT} tareas del "
+                "estudio. ¡Gracias!\n\n"
+                "Para terminar, responde un último cuestionario breve sobre "
+                "tu experiencia con la aplicación (unos 2 minutos).\n\n"
+                f"Tu número de participante es {self.current_participant_id}.\n\n"
+                "¿Abrir el cuestionario ahora?"
+            )
         )
 
     def next_session_id(self, participant_id):
@@ -862,6 +982,11 @@ class FenotipadoApp(ctk.CTk):
                 f"Nueva sesión: {next_session}"
             )
         )
+
+        self.apply_task_assignment()
+
+        if next_session == "S001":
+            self.offer_initial_form()
 
     def update_task_info(self):
         task_name = self.task_var.get()
@@ -1288,6 +1413,21 @@ class FenotipadoApp(ctk.CTk):
 
     def start_session(self):
 
+        if self.counterbalanced() and self.current_participant_id:
+            task_name, _ = self.assigned_task()
+
+            if task_name is None:
+                messagebox.showinfo(
+                    "Estudio completado",
+                    (
+                        f"Ya completaste las {SESSIONS_PER_PARTICIPANT} "
+                        "tareas del estudio. ¡Gracias por participar!"
+                    )
+                )
+                return
+
+            self.task_var.set(task_name)
+
         if not self.privacy_accepted:
             messagebox.showwarning(
                 "Consentimiento requerido",
@@ -1396,6 +1536,30 @@ class FenotipadoApp(ctk.CTk):
         )
 
         self.stop_capture_only()
+
+        # NASA-TLX: carga percibida de la tarea que acaba de terminar.
+        if self.current_config and load_client_config().get("nasa_tlx", True):
+            try:
+                task_label = next(
+                    name for name, info in TASKS.items()
+                    if info["task_type"] == self.current_config["task_type"]
+                )
+
+                self.set_status("cuestionario de la tarea", "#38bdf8")
+
+                scores = ask_nasa_tlx(self, task_label)
+
+                save_tlx(
+                    self.current_config["participant_id"],
+                    self.current_config["session_id"],
+                    self.current_config["task_type"],
+                    scores,
+                )
+
+            except Exception as tlx_error:
+                print("[NASA-TLX] No se pudo registrar:", tlx_error)
+
+            self.set_status("procesando resultados", "#38bdf8")
 
         try:
 
@@ -1540,6 +1704,12 @@ class FenotipadoApp(ctk.CTk):
 
             if abrir:
                 self.open_dashboard()
+
+            if self.counterbalanced() and self.current_participant_id:
+                task_name, _ = self.assigned_task()
+
+                if task_name is None:
+                    self.offer_final_form()
 
         except Exception as e:
 

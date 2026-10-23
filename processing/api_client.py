@@ -188,6 +188,19 @@ def build_payload(summary: dict, access_code: str) -> dict:
         if key not in payload
     }
 
+    # NASA-TLX de la sesión (carga percibida), si se respondió.
+    try:
+        from processing.nasa_tlx import load_tlx
+
+        tlx = load_tlx(payload["participant_id"], payload["session_id"])
+    except Exception:
+        tlx = None
+
+    if tlx:
+        for key, value in tlx.items():
+            if key.startswith("tlx_"):
+                payload["extra_metrics"][key] = _to_number(value)
+
     # Constancia del consentimiento (versión del aviso y fecha de aceptación).
     try:
         from processing.consent_manager import latest_consent
@@ -229,7 +242,12 @@ def collect_session_files(
 
     files = []
 
-    for folder in (PROCESSED_DIR, PROCESSED_DIR / "tasks", SUMMARY_DIR):
+    for folder in (
+        PROCESSED_DIR,
+        PROCESSED_DIR / "tasks",
+        PROCESSED_DIR / "questionnaires",
+        SUMMARY_DIR,
+    ):
         if not folder.exists():
             continue
 
