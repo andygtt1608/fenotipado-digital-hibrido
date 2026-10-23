@@ -165,6 +165,24 @@ Cómo funciona por dentro: el `.exe` se lanza a sí mismo con `--run-script` par
 
 **Sobre la clave de dispositivo dentro del .exe.** Cualquiera con el zip podría extraerla. No es grave: la clave solo filtra tráfico al azar de internet, y lo que protege los datos de cada persona es su código de acceso. Si sospechas un abuso, cambia esa clave en `server/.env`, reinicia el servidor y vuelve a compilar.
 
+## 4c. Protocolo del estudio (intrasujetos)
+
+- **Tres tareas por participante**, una por sesión (S001, S002, S003). La app asigna la tarea; el participante no la elige.
+- **Orden contrabalanceado**: las 6 permutaciones posibles se reparten según el número de participante (`processing/study_protocol.py`). Con 30 participantes, cada orden se usa 5 veces y cada tarea aparece 10 veces en cada posición.
+- **Línea base intrasujeto**: la transcripción (carga baja) sirve de referencia para normalizar las métricas de cada persona.
+- **NASA-TLX** (Raw TLX, 6 dimensiones, 0-100 en pasos de 5) al terminar cada tarea, después de detener la captura. Llega al servidor con cada sesión (`tlx_mental` … `tlx_raw`). Definiciones en español adaptadas de Díaz Ramiro et al. (2010).
+- **Cuestionario inicial** (sociodemográfico + ASRS) y **cuestionario final** (p. ej., UEQ-S): formularios externos. La app los abre con el número de participante ya puesto si la URL contiene `{participant_id}`:
+
+```powershell
+python scripts/build_exe.py --modalidad remoto --server-url https://TU-URL `
+  --formulario-inicial "https://docs.google.com/forms/d/e/XXXX/viewform?usp=pp_url&entry.123456={participant_id}" `
+  --formulario-final   "https://docs.google.com/forms/d/e/YYYY/viewform?usp=pp_url&entry.654321={participant_id}"
+```
+
+En Google Forms, el enlace prellenado se obtiene en ⋮ → "Obtener enlace prellenado": escribe `{participant_id}` en la pregunta del número de participante y copia el enlace.
+
+Para pruebas de desarrollo sin protocolo, pon `"task_assignment": "free"` en `config/client_config.json`.
+
 ## 5. Durante la recolección
 
 Cada día de sesiones:

@@ -28,13 +28,20 @@ Datos recopilados:
 - Resultados de las tareas cognitivas.
 - Indicadores derivados de atención, actividad y respuesta conductual.
 - Modalidad de participación (presencial o remota).
+- Respuestas al cuestionario NASA-TLX al terminar cada tarea (demanda mental, física y temporal, rendimiento, esfuerzo y frustración percibidos).
+- Respuestas al cuestionario inicial: datos sociodemográficos (por ejemplo, edad, carrera y semestre) y la escala de autorreporte ASRS sobre síntomas de atención e hiperactividad.
+- Si así se solicita, respuestas a un cuestionario final sobre la experiencia de uso de la aplicación.
+
+Datos personales sensibles:
+Las respuestas a la escala ASRS, así como cualquier información sobre diagnóstico o tratamiento de TDAH, son datos relacionados con la salud y se consideran datos personales sensibles. Se recaban únicamente con tu consentimiento expreso, que se solicita en el propio cuestionario inicial, y se tratan con fines estadísticos de investigación. La escala ASRS es un instrumento de autorreporte de síntomas: no constituye un diagnóstico, y el estudio no clasifica a ninguna persona como "con" o "sin" TDAH. Puedes participar en las tareas aunque decidas no responder las preguntas de salud.
 
 El prototipo no almacena contraseñas, el contenido textual de las teclas presionadas, capturas de pantalla, audio ni video.
 
 Finalidades:
 - Analizar patrones de interacción durante tareas cognitivas.
 - Comparar variaciones entre tareas con diferentes niveles de demanda mental.
-- Analizar cambios longitudinales entre sesiones del mismo participante.
+- Analizar cambios longitudinales entre sesiones del mismo participante (diseño intrasujetos: cada persona realiza las tres tareas).
+- Relacionar los patrones de interacción con la carga percibida (NASA-TLX) y con el nivel de síntomas autorreportado (ASRS).
 - Generar resultados agregados para investigación académica.
 
 Los datos no serán utilizados para fines comerciales ni para la toma automatizada de decisiones clínicas.
@@ -83,5 +90,5 @@ La participación es voluntaria y la persona puede retirarse del estudio conform
 Importante:
 Este prototipo es una herramienta experimental de investigación y no realiza diagnósticos médicos ni determina si una persona tiene TDAH.
 
-Versión del aviso: 1.2
-Fecha: 22 de octubre del 2026
+Versión del aviso: 1.3
+Fecha: 23 de octubre del 2026

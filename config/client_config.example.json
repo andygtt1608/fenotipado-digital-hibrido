@@ -4,5 +4,9 @@
     "require_server_registration": true,
     "upload_processed_files": true,
     "upload_raw_files": true,
+    "task_assignment": "counterbalanced",
+    "nasa_tlx": true,
+    "pre_session_form_url": "",
+    "post_study_form_url": "",
     "study_phase": "prepilot"
 }

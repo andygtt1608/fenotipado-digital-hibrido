@@ -126,6 +126,19 @@ def main() -> None:
     parser.add_argument("--server-url", required=True, help="URL pública del servidor (túnel)")
     parser.add_argument("--device-key", default="", help="Por defecto se toma de server/.env")
     parser.add_argument(
+        "--formulario-inicial",
+        default="",
+        help=(
+            "URL del cuestionario inicial (sociodemográfico + ASRS). "
+            "{participant_id} se reemplaza por el número del participante."
+        ),
+    )
+    parser.add_argument(
+        "--formulario-final",
+        default="",
+        help="URL del cuestionario final (p. ej. UEQ), tras la tercera tarea.",
+    )
+    parser.add_argument(
         "--fase",
         default="prepilot",
         choices=["prepilot", "pilot"],
@@ -168,6 +181,10 @@ def main() -> None:
                 "require_server_registration": True,
                 "upload_processed_files": True,
                 "upload_raw_files": True,
+                "task_assignment": "counterbalanced",
+                "nasa_tlx": True,
+                "pre_session_form_url": args.formulario_inicial,
+                "post_study_form_url": args.formulario_final,
                 "results_portal": True,
                 "study_phase": args.fase,
             },
