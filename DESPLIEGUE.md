@@ -19,7 +19,7 @@
 - **El servidor registra a los participantes.** Él asigna el `participant_id` y el código de acceso, así dos equipos nunca generan el mismo ID.
 - **El servidor guarda solo un HMAC del código de acceso**, nunca el código en claro.
 - **Cada sesión queda etiquetada con su modalidad** (`laboratorio` o `remoto`) según la clave del equipo. Esto te sirve como covariable en el análisis.
-- **Archivos que se suben**: el resumen y los archivos procesados (features de 10 s, métricas de ventanas, resultado de la tarea). **Los registros crudos de `data/raw` no salen del equipo**, por minimización de datos.
+- **Archivos que se suben**: el resumen, los archivos procesados (features de 10 s, métricas de ventanas, resultado de la tarea) y **los registros crudos** de la sesión (`data/raw/session_*.csv` y `window_session_*.csv`). Los crudos hacen falta para calcular después jerk, curvatura y entropía y para modelos de series de tiempo (LSTM). No contienen el texto escrito (cada tecla es solo una categoría) ni títulos de ventana. En el servidor quedan como `server/uploads/P012/S001/raw__session_*.csv`; desde Python: `processing.server_data.server_raw_files()`. Se pueden desactivar con `"upload_raw_files": false` en `client_config.json`.
 - **Si el servidor no responde**, la sesión queda en `data/pending_sync/` y se reenvía sola la próxima vez que se abra la app.
 
 ---
@@ -210,7 +210,7 @@ La cancelación ahora tiene dos partes:
 
 - [x] **Empaquetar la app como .exe**: ver la sección 4b. Falta probarlo en una PC con Windows distinta a la tuya.
 - [x] **Títulos de ventana**: `window_tracker.py` ya no guarda ni imprime el título de la ventana; solo la aplicación y su clasificación. La columna `window_title` se conserva vacía para no cambiar el formato de los archivos. Las sesiones capturadas antes del cambio sí pueden tener títulos: revísalas antes de compartir datos.
-- [x] **Aviso de privacidad** (v1.1): institución corregida, sección Transferencias, almacenamiento y transmisión, modalidad remota, portal y títulos de ventana. La app pide aceptar de nuevo a quien aceptó la v1.0. Cada sesión enviada incluye la versión del aviso aceptada y la fecha (`consent_notice_version`, `consent_timestamp` en tu panel). **Valídalo con la unidad de transparencia y el comité de ética antes de la recolección real.**
+- [x] **Aviso de privacidad** (v1.2): institución corregida, sección Transferencias, almacenamiento y transmisión, modalidad remota, portal, títulos de ventana y envío de los registros detallados de la sesión. La app pide aceptar de nuevo a quien aceptó una versión anterior. Cada sesión enviada incluye la versión del aviso aceptada y la fecha (`consent_notice_version`, `consent_timestamp` en tu panel). **Valídalo con la unidad de transparencia y el comité de ética antes de la recolección real.**
 - [ ] **Solicitudes ARCO en modalidad remota**: las que se registran en la app se guardan solo en el equipo del participante. Por ahora el manual les pide enviarlas también por correo.
 - [ ] **Historial de git**: si alguna vez se versionaron `data/participants/` o `config/session_config.json`, hay que purgarlos con `git filter-repo` y rotar esos códigos.
 - [ ] **Rotación de formas del N-Back** (A, B, C): se calcula con el historial local. Si un participante remoto cambia de equipo, la rotación se reinicia.

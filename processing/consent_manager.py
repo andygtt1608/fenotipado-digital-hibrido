@@ -20,7 +20,7 @@ CONSENT_FILE = (
 
 # Debe coincidir con "Versión del aviso" en privacy/privacy_notice.txt.
 # Al cambiarla, la app pide aceptar de nuevo el aviso actualizado.
-NOTICE_VERSION = "1.1"
+NOTICE_VERSION = "1.2"
 
 FIELDNAMES = [
     "participant_id",

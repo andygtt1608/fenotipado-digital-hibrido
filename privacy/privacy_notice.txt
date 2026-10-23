@@ -42,12 +42,13 @@ Los datos no serán utilizados para fines comerciales ni para la toma automatiza
 Modalidades de participación y almacenamiento:
 La participación puede ser presencial, en equipos de laboratorio de la Universidad, o remota, en el equipo de cómputo de la persona participante.
 
-En el equipo donde se realiza la tarea, la aplicación guarda los registros de la sesión dentro de su propia carpeta. Al finalizar cada tarea, la aplicación envía al servidor del proyecto únicamente:
+En el equipo donde se realiza la tarea, la aplicación guarda los registros de la sesión dentro de su propia carpeta. Al finalizar cada tarea, la aplicación envía al servidor del proyecto:
 - el identificador pseudonimizado y los datos de la sesión;
 - el resumen de indicadores de la sesión;
-- archivos procesados: métricas por intervalos de 10 segundos, métricas de cambio de aplicación y resultados de la tarea.
+- archivos procesados: métricas por intervalos de 10 segundos, métricas de cambio de aplicación y resultados de la tarea;
+- los registros detallados de la sesión: la secuencia de eventos de teclado (solo la categoría de cada tecla, como letra, espacio o borrar, con su hora exacta), los movimientos, clics y desplazamientos del mouse con sus coordenadas en pantalla, y la secuencia de aplicaciones activas con su clasificación.
 
-Los registros detallados de teclado y mouse permanecen en el equipo donde se realizó la tarea y no se envían al servidor.
+Los registros detallados se envían porque el análisis de la investigación requiere la secuencia completa de movimientos (por ejemplo, para calcular la suavidad o la variabilidad del movimiento del cursor). No contienen el texto escrito, contraseñas, títulos de ventanas ni contenido de la pantalla.
 
 El servidor del proyecto es un equipo de cómputo bajo resguardo de la responsable. La información viaja cifrada (HTTPS) a través de un túnel seguro (Tailscale Funnel); el cifrado termina en el servidor del proyecto. El código de acceso no se guarda en texto legible en el servidor.
 
@@ -82,5 +83,5 @@ La participación es voluntaria y la persona puede retirarse del estudio conform
 Importante:
 Este prototipo es una herramienta experimental de investigación y no realiza diagnósticos médicos ni determina si una persona tiene TDAH.
 
-Versión del aviso: 1.1
-Fecha: 21 de octubre del 2026
+Versión del aviso: 1.2
+Fecha: 22 de octubre del 2026

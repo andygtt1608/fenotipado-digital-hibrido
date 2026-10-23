@@ -23,6 +23,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 CLIENT_CONFIG_PATH = BASE_DIR / "config" / "client_config.json"
 SUMMARY_DIR = BASE_DIR / "data" / "processed" / "summaries"
 PROCESSED_DIR = BASE_DIR / "data" / "processed"
+RAW_DIR = BASE_DIR / "data" / "raw"
+
+# Prefijo con el que se guardan en el servidor los registros crudos.
+RAW_PREFIX = "raw__"
 PENDING_DIR = BASE_DIR / "data" / "pending_sync"
 
 TIMEOUT_SEC = 15
@@ -59,6 +63,7 @@ def load_client_config() -> dict:
         "device_key": "",
         "require_server_registration": True,
         "upload_processed_files": True,
+        "upload_raw_files": True,
     }
 
     if CLIENT_CONFIG_PATH.exists():
@@ -201,11 +206,22 @@ def build_payload(summary: dict, access_code: str) -> dict:
     return payload
 
 
-def collect_session_files(since_epoch: float | None) -> list[str]:
+def collect_session_files(
+    since_epoch: float | None,
+    include_raw: bool = True,
+) -> list[str]:
     """
-    Archivos procesados generados durante la sesión: features por
-    ventana de 10 s, métricas de ventanas, resultados de la tarea y
-    resumen. No se envían los registros crudos (data/raw).
+    Archivos generados durante la sesión:
+
+    - Procesados: features por ventana de 10 s, métricas de ventanas,
+      resultados de la tarea y resumen.
+    - Crudos (include_raw): registro de eventos de teclado y mouse
+      (session_*.csv) y de cambios de aplicación (window_session_*.csv).
+      Son necesarios para calcular después métricas sobre la secuencia
+      completa (jerk, curvatura, entropía) y para modelos de series de
+      tiempo. No contienen el texto escrito: cada tecla se guarda solo
+      como categoría (letra, espacio, borrar...), y no incluyen títulos
+      de ventana.
     """
 
     if since_epoch is None:
@@ -221,10 +237,19 @@ def collect_session_files(since_epoch: float | None) -> list[str]:
             if path.stat().st_mtime >= since_epoch - 2:
                 files.append(str(path))
 
+    if include_raw and RAW_DIR.exists():
+        for path in RAW_DIR.glob("*.csv"):
+            is_session_log = path.name.startswith(("session_", "window_session_"))
+            if is_session_log and path.stat().st_mtime >= since_epoch - 2:
+                files.append(str(path))
+
     return sorted(set(files))
 
 
 def _remote_file_name(path: Path) -> str:
+    if path.parent.resolve() == RAW_DIR.resolve():
+        return f"{RAW_PREFIX}{path.name}"
+
     try:
         relative = path.relative_to(PROCESSED_DIR)
     except ValueError:
@@ -285,7 +310,8 @@ def send_session_summary(
     session_started_at: float | None = None,
 ) -> dict:
     """
-    Envía el resumen (y los archivos procesados) de una sesión.
+    Envía el resumen y los archivos de una sesión (procesados y,
+    salvo que upload_raw_files sea false, los registros crudos).
     Si el servidor no está disponible, la deja en cola y lanza
     ServerUnavailable; los datos locales no se pierden.
     """
@@ -296,7 +322,10 @@ def send_session_summary(
     entry = {
         "payload": build_payload(summary, access_code),
         "files": (
-            collect_session_files(session_started_at)
+            collect_session_files(
+                session_started_at,
+                include_raw=config.get("upload_raw_files", True),
+            )
             if config.get("upload_processed_files", True)
             else []
         ),

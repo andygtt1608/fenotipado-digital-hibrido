@@ -104,6 +104,25 @@ def server_participants() -> pd.DataFrame:
     return pd.DataFrame([dict(r) for r in rows])
 
 
+def server_raw_files(kind: str = "session") -> list[Path]:
+    """
+    Registros crudos subidos por los equipos, uno por sesión:
+      kind="session" -> eventos de teclado y mouse (raw__session_*.csv)
+      kind="window"  -> cambios de aplicación (raw__window_session_*.csv)
+    La carpeta de cada archivo indica participante y sesión:
+      server/uploads/P012/S001/raw__session_20261022_101500.csv
+    """
+
+    uploads = server_uploads_dir()
+
+    if not uploads.exists():
+        return []
+
+    pattern = "raw__window_session_*.csv" if kind == "window" else "raw__session_*.csv"
+
+    return sorted(uploads.glob(f"P*/S*/{pattern}"))
+
+
 def server_task_files() -> list[Path]:
     """Resultados de tarea subidos por los equipos (tasks__*.csv)."""
 
