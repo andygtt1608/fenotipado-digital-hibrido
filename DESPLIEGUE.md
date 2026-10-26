@@ -181,6 +181,8 @@ python scripts/build_exe.py --modalidad remoto --server-url https://TU-URL `
 
 En Google Forms, el enlace prellenado se obtiene en ⋮ → "Obtener enlace prellenado": escribe `{participant_id}` en la pregunta del número de participante y copia el enlace.
 
+**Para crear los dos formularios automáticamente**, usa `scripts/formularios_google.gs` en https://script.google.com (instrucciones al inicio del archivo). Crea el cuestionario inicial (sociodemográfico, consentimiento expreso para datos de salud, diagnóstico autodeclarado, medicación y ASRS) y el final (UEQ-S), e imprime los enlaces prellenados listos para `build_exe.py`. Los reactivos del ASRS y los pares del UEQ-S se crean con texto provisional: reemplázalos por las versiones oficiales en español.
+
 Para pruebas de desarrollo sin protocolo, pon `"task_assignment": "free"` en `config/client_config.json`.
 
 ## 5. Durante la recolección
