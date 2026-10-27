@@ -364,3 +364,52 @@ function actualizarASRS() {
   Logger.log('Listo: ASRS actualizado (Parte A: 6 reactivos, Parte B: 12 reactivos).');
   Logger.log('Revísalo aquí: ' + form.getEditUrl());
 }
+
+// ==================================================================
+// ACTUALIZAR EL UEQ-S EN EL CUESTIONARIO FINAL YA CREADO
+// ==================================================================
+//
+// Ejecuta la función actualizarUEQ (NO crearFormularios). Pone en los
+// "Par 1" a "Par 8" del cuestionario final las palabras de la versión
+// oficial en español del UEQ-S (documento "Items of the short version of
+// the User Experience Questionnaire", ueq-online.org), en su orden
+// oficial y con el polo positivo a la derecha.
+//
+// Puntuación: cada respuesta 1-7 se convierte a -3..+3 (respuesta - 4).
+//   Calidad pragmática = promedio de los pares 1-4
+//   Calidad hedónica   = promedio de los pares 5-8
+//   Global             = promedio de los 8
+
+const UEQS_ES = [
+  ['obstructivo', 'impulsor de apoyo'],
+  ['complicado', 'fácil'],
+  ['ineficiente', 'eficiente'],
+  ['confuso', 'claro'],
+  ['aburrido', 'emocionante'],
+  ['no interesante', 'interesante'],
+  ['convencional', 'original'],
+  ['convencional', 'novedoso']
+];
+
+function actualizarUEQ() {
+  const form = buscarFormulario_('Fenotipado Digital · Cuestionario final');
+
+  let actualizados = 0;
+
+  form.getItems(FormApp.ItemType.SCALE).forEach(function (item) {
+    const coincide = /^Par (\d)$/.exec(item.getTitle());
+    if (!coincide) return;
+    const par = UEQS_ES[Number(coincide[1]) - 1];
+    if (!par) return;
+    item.asScaleItem().setBounds(1, 7).setLabels(par[0], par[1]);
+    actualizados++;
+  });
+
+  if (actualizados !== UEQS_ES.length) {
+    throw new Error('Esperaba 8 pares ("Par 1" a "Par 8") y encontré ' + actualizados +
+      '. ¿Cambiaste el título de alguno?');
+  }
+
+  Logger.log('Listo: UEQ-S actualizado (8 pares en español).');
+  Logger.log('Revísalo aquí: ' + form.getEditUrl());
+}
