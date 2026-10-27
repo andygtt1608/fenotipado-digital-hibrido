@@ -1178,6 +1178,136 @@ if not task_results_df.empty:
 
 
 # ============================================================
+# CUESTIONARIOS (GOOGLE FORMS) Y SEGUIMIENTO DE PARTICIPANTES
+# ============================================================
+
+from processing.questionnaires import (
+    QUESTIONNAIRES_DIR,
+    load_questionnaires,
+    participation_status,
+)
+
+questionnaires_df = load_questionnaires()
+
+if not questionnaires_df.empty:
+    questionnaires_df["participant_id"] = (
+        questionnaires_df["participant_id"].astype(str)
+    )
+
+    # Variables por participante (ASRS, UEQ-S, sociodemográficas) en
+    # cada sesión, para cruzarlas con las métricas y el NASA-TLX.
+    analysis_df = analysis_df.merge(
+        questionnaires_df,
+        on="participant_id",
+        how="left",
+        suffixes=("", "_cuestionario")
+    )
+
+for tlx_column in [c for c in analysis_df.columns if c.startswith("tlx_")]:
+    analysis_df[tlx_column] = pd.to_numeric(
+        analysis_df[tlx_column],
+        errors="coerce"
+    )
+
+st.subheader("📋 Cuestionarios y seguimiento de participantes")
+
+if questionnaires_df.empty:
+    st.info(
+        "Aún no hay respuestas de los cuestionarios. Descarga las respuestas "
+        "de cada formulario como CSV (Hojas de cálculo → Archivo → Descargar "
+        "→ .csv) y guárdalas en la carpeta "
+        f"`{QUESTIONNAIRES_DIR.relative_to(Path(__file__).resolve().parent)}` "
+        "con un nombre que empiece por `inicial` o por `final`."
+    )
+
+status_df = participation_status(df, questionnaires_df)
+
+if not status_df.empty:
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Con las 3 tareas", int((status_df["tareas_completadas"] >= 3).sum()))
+    c2.metric("Cuestionario inicial", int(status_df["cuestionario_inicial"].sum()))
+    c3.metric("Cuestionario final", int(status_df["cuestionario_final"].sum()))
+    c4.metric("Participación completa", int(status_df["completo"].sum()))
+
+    with st.expander("Estado por participante", expanded=False):
+        st.dataframe(status_df, hide_index=True, use_container_width=True)
+
+if not questionnaires_df.empty and "asrs_total" in questionnaires_df.columns:
+
+    asrs_valid = questionnaires_df.dropna(subset=["asrs_total"])
+
+    if not asrs_valid.empty:
+        left, right = st.columns(2)
+
+        with left:
+            fig_asrs = px.histogram(
+                asrs_valid,
+                x="asrs_total",
+                nbins=12,
+                title="Distribución del ASRS (total 0-72)",
+                labels={"asrs_total": "ASRS total"},
+            )
+            st.plotly_chart(fig_asrs, use_container_width=True)
+            st.caption(
+                f"{len(asrs_valid)} participantes con ASRS completo · "
+                f"{int(asrs_valid['asrs_cribado_positivo'].fillna(False).sum())} "
+                "con cribado positivo en la Parte A (no es diagnóstico)."
+            )
+
+        if "tlx_raw" in analysis_df.columns:
+            cross = analysis_df.dropna(subset=["tlx_raw", "asrs_total"])
+
+            with right:
+                if cross.empty:
+                    st.caption("Aún no hay sesiones con NASA-TLX y ASRS a la vez.")
+                else:
+                    fig_cross = px.scatter(
+                        cross,
+                        x="asrs_total",
+                        y="tlx_raw",
+                        color="task_type",
+                        hover_data=["participant_id", "session_id"],
+                        title="Carga percibida (NASA-TLX) según ASRS, por tarea",
+                        labels={
+                            "asrs_total": "ASRS total (severidad de síntomas)",
+                            "tlx_raw": "NASA-TLX (Raw, 0-100)",
+                            "task_type": "Tarea",
+                        },
+                    )
+                    st.plotly_chart(fig_cross, use_container_width=True)
+
+if "tlx_raw" in analysis_df.columns and analysis_df["tlx_raw"].notna().any():
+    tlx_by_task = (
+        analysis_df.dropna(subset=["tlx_raw"])
+        .groupby("task_type")[[c for c in analysis_df.columns if c.startswith("tlx_") and c != "tlx_version"]]
+        .mean(numeric_only=True)
+        .round(1)
+    )
+    st.markdown("**NASA-TLX promedio por tarea** (debería aumentar con la carga)")
+    st.dataframe(tlx_by_task, use_container_width=True)
+
+if not questionnaires_df.empty and "ueq_global" in questionnaires_df.columns:
+    ueq_valid = questionnaires_df.dropna(subset=["ueq_global"])
+    if not ueq_valid.empty:
+        u1, u2, u3 = st.columns(3)
+        u1.metric("UEQ-S pragmática", f"{ueq_valid['ueq_pragmatica'].mean():+.2f}")
+        u2.metric("UEQ-S hedónica", f"{ueq_valid['ueq_hedonica'].mean():+.2f}")
+        u3.metric("UEQ-S global", f"{ueq_valid['ueq_global'].mean():+.2f}")
+        st.caption(
+            f"Promedio de {len(ueq_valid)} participantes, escala -3 a +3 "
+            "(> +0.8 evaluación positiva; < -0.8 negativa)."
+        )
+
+st.download_button(
+    "⬇️ Descargar dataset combinado (sesiones + NASA-TLX + cuestionarios)",
+    data=analysis_df.to_csv(index=False).encode("utf-8-sig"),
+    file_name="fenotipado_dataset_combinado.csv",
+    mime="text/csv",
+    help="Una fila por sesión con métricas, NASA-TLX, ASRS, UEQ-S y datos sociodemográficos, para el análisis en Python/Jupyter.",
+)
+
+
+# ============================================================
 # COMPATIBILIDAD DE INDICADORES
 # ============================================================
 

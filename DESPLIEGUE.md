@@ -185,6 +185,14 @@ En Google Forms, el enlace prellenado se obtiene en ⋮ → "Obtener enlace prel
 
 Para pruebas de desarrollo sin protocolo, pon `"task_assignment": "free"` en `config/client_config.json`.
 
+### Respuestas de los cuestionarios en el panel
+
+1. En cada formulario: **Respuestas → Vincular con Hojas de cálculo**.
+2. En la hoja: **Archivo → Descargar → Valores separados por comas (.csv)**.
+3. Guarda los archivos en `data\questionnaires\` con nombres que empiecen por `inicial` y `final` (por ejemplo, `inicial_2026-10-27.csv`). Si hay varios, el panel usa el más reciente.
+
+El panel muestra el estado de cada participante (tareas completadas y cuestionarios respondidos), el ASRS, el NASA-TLX por tarea, el cruce NASA-TLX × ASRS y el UEQ-S, y permite descargar un **dataset combinado** (una fila por sesión con todo) para el análisis. Las puntuaciones se calculan en `processing/questionnaires.py`. `data/questionnaires/` no se sube a git porque contiene datos de salud.
+
 ## 5. Durante la recolección
 
 Cada día de sesiones:
