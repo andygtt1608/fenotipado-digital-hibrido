@@ -64,3 +64,6 @@ data/pending_sync/
 # Empaquetado (.exe)
 build/
 dist/
+
+# Respuestas descargadas de los cuestionarios (incluyen datos de salud)
+data/questionnaires/
