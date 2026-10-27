@@ -23,8 +23,9 @@
  *   oficial y validada, que es la que debes citar.
  */
 
-// Escala oficial de respuesta del ASRS v1.1 (5 opciones)
-const ESCALA_ASRS = ['Nunca', 'Rara vez', 'Algunas veces', 'Con frecuencia', 'Muy frecuentemente'];
+// Escala de respuesta del ASRS v1.1 en español (5 opciones), igual que la
+// versión en papel que se usa en el estudio.
+const ESCALA_ASRS = ['Nunca', 'Raramente', 'Algunas veces', 'A menudo', 'Muy a menudo'];
 
 // Valor de ejemplo válido para generar el enlace prellenado; se reemplaza por
 // {participant_id}, que la app sustituye por el número real del participante.
@@ -275,4 +276,91 @@ function crearCuestionarioFinal_() {
     .setTitle('¿Algún comentario sobre la aplicación o las tareas? (opcional)');
 
   return { form: form, itemId: pid.getId() };
+}
+
+
+// ==================================================================
+// ACTUALIZAR EL ASRS EN EL CUESTIONARIO YA CREADO
+// ==================================================================
+//
+// Ejecuta la función actualizarASRS (NO vuelvas a ejecutar crearFormularios,
+// eso crearía formularios nuevos con enlaces distintos). Busca en tu Drive
+// el formulario "Fenotipado Digital · Cuestionario inicial" y reemplaza el
+// texto provisional de las Partes A y B por los 18 reactivos de la Escala
+// de Autoinforme para TDAH en Adultos (ASRS-v1.1) en español. Los enlaces
+// prellenados no cambian.
+
+const INSTRUCCIONES_ASRS =
+  'Por favor, responda las siguientes preguntas evaluándose a sí mismo según cada uno de ' +
+  'los criterios. A medida que conteste cada pregunta, marque la opción que mejor describa ' +
+  'cómo se ha sentido y cómo se ha comportado durante los últimos seis meses.';
+
+const ASRS_PARTE_A = [
+  '1. ¿Con qué frecuencia tiene dificultades para terminar los detalles finales de un proyecto, una vez que ya ha completado las partes más difíciles?',
+  '2. ¿Con qué frecuencia tiene dificultad para poner las cosas en orden cuando debe realizar una tarea que requiere organización?',
+  '3. ¿Con qué frecuencia tiene problemas para recordar citas u obligaciones?',
+  '4. Cuando tiene una tarea que requiere mucho esfuerzo mental, ¿con qué frecuencia la evita o retrasa comenzarla?',
+  '5. ¿Con qué frecuencia se mueve o se inquieta con las manos o los pies cuando tiene que permanecer sentado durante mucho tiempo?',
+  '6. ¿Con qué frecuencia se siente excesivamente activo y con la necesidad de hacer cosas, como si estuviera “impulsado por un motor”?'
+];
+
+const ASRS_PARTE_B = [
+  '7. ¿Con qué frecuencia comete errores por descuido cuando tiene que trabajar en un proyecto aburrido o difícil?',
+  '8. ¿Con qué frecuencia tiene dificultad para mantener la atención cuando realiza un trabajo aburrido o repetitivo?',
+  '9. ¿Con qué frecuencia tiene dificultad para concentrarse en lo que las personas le dicen, incluso cuando le están hablando directamente?',
+  '10. ¿Con qué frecuencia pierde cosas o tiene dificultad para encontrarlas en casa o en el trabajo?',
+  '11. ¿Con qué frecuencia se distrae por la actividad o el ruido que hay a su alrededor?',
+  '12. ¿Con qué frecuencia se levanta de su asiento en reuniones u otras situaciones en las que se espera que permanezca sentado?',
+  '13. ¿Con qué frecuencia se siente inquieto o nervioso?',
+  '14. ¿Con qué frecuencia tiene dificultad para relajarse y descansar cuando dispone de tiempo para sí mismo?',
+  '15. ¿Con qué frecuencia se encuentra hablando demasiado cuando está en situaciones sociales?',
+  '16. Cuando está en una conversación, ¿con qué frecuencia se sorprende terminando las frases de las personas con las que habla antes de que ellas mismas las terminen?',
+  '17. ¿Con qué frecuencia tiene dificultad para esperar su turno en situaciones en las que se requiere hacerlo?',
+  '18. ¿Con qué frecuencia interrumpe a otras personas cuando están ocupadas?'
+];
+
+function buscarFormulario_(titulo) {
+  const archivos = DriveApp.getFilesByName(titulo);
+  const encontrados = [];
+  while (archivos.hasNext()) {
+    const archivo = archivos.next();
+    if (!archivo.isTrashed()) encontrados.push(archivo);
+  }
+  if (encontrados.length === 0) {
+    throw new Error('No encontré en tu Drive el formulario "' + titulo + '".');
+  }
+  if (encontrados.length > 1) {
+    throw new Error('Hay ' + encontrados.length + ' formularios llamados "' + titulo +
+      '". Deja solo uno (manda los demás a la papelera) y vuelve a ejecutar.');
+  }
+  return FormApp.openById(encontrados[0].getId());
+}
+
+function actualizarASRS() {
+  const form = buscarFormulario_('Fenotipado Digital · Cuestionario inicial');
+
+  const partes = {
+    'ASRS v1.1 · Parte A': ASRS_PARTE_A,
+    'ASRS v1.1 · Parte B': ASRS_PARTE_B
+  };
+
+  let actualizados = 0;
+
+  form.getItems(FormApp.ItemType.GRID).forEach(function (item) {
+    const filas = partes[item.getTitle()];
+    if (!filas) return;
+    item.asGridItem()
+      .setHelpText(INSTRUCCIONES_ASRS)
+      .setRows(filas)
+      .setColumns(ESCALA_ASRS);
+    actualizados++;
+  });
+
+  if (actualizados !== 2) {
+    throw new Error('Esperaba encontrar las 2 partes del ASRS y encontré ' + actualizados +
+      '. ¿Cambiaste el título de alguna?');
+  }
+
+  Logger.log('Listo: ASRS actualizado (Parte A: 6 reactivos, Parte B: 12 reactivos).');
+  Logger.log('Revísalo aquí: ' + form.getEditUrl());
 }
