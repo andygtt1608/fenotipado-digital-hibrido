@@ -121,6 +121,23 @@ def initialize_database() -> None:
 
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS arco_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                participant_id TEXT NOT NULL,
+                request_id TEXT NOT NULL,
+                right_type TEXT NOT NULL,
+                notes TEXT,
+                requested_at TEXT NOT NULL,
+                modality TEXT,
+                received_at TEXT NOT NULL,
+
+                UNIQUE(participant_id, request_id, requested_at)
+            )
+            """
+        )
+
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS session_files (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 participant_id TEXT NOT NULL,
@@ -350,3 +367,43 @@ def record_session_file(
             (participant_id, session_id, file_name, sha256, size_bytes, utc_now()),
         )
         connection.commit()
+
+
+# ============================================================
+# SOLICITUDES ARCO ENVIADAS DESDE LA APP
+# ============================================================
+
+def save_arco_request(data: dict) -> bool:
+    """Guarda una solicitud ARCO. False si ya se había recibido."""
+
+    try:
+        with get_connection() as connection:
+            connection.execute(
+                """
+                INSERT INTO arco_requests
+                    (participant_id, request_id, right_type, notes,
+                     requested_at, modality, received_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    data["participant_id"],
+                    data["request_id"],
+                    data["right_type"],
+                    data.get("notes", ""),
+                    data["requested_at"],
+                    data.get("modality", ""),
+                    utc_now(),
+                ),
+            )
+            connection.commit()
+    except sqlite3.IntegrityError:
+        return False
+
+    return True
+
+
+def list_arco_requests() -> list[sqlite3.Row]:
+    with get_connection() as connection:
+        return connection.execute(
+            "SELECT * FROM arco_requests ORDER BY received_at DESC"
+        ).fetchall()

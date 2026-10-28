@@ -201,6 +201,16 @@ def build_payload(summary: dict, access_code: str) -> dict:
             if key.startswith("tlx_"):
                 payload["extra_metrics"][key] = _to_number(value)
 
+    # Intentos cancelados o interrumpidos antes de completar esta sesión.
+    try:
+        from processing.task_attempts import incomplete_attempts
+
+        payload["extra_metrics"]["intentos_incompletos"] = incomplete_attempts(
+            payload["participant_id"], payload["session_id"]
+        )
+    except Exception:
+        pass
+
     # Constancia del consentimiento (versión del aviso y fecha de aceptación).
     try:
         from processing.consent_manager import latest_consent
@@ -279,6 +289,10 @@ def _remote_file_name(path: Path) -> str:
 def _push(entry: dict) -> dict:
     """Envía resumen + archivos. Lanza ServerUnavailable/ServerRejected."""
 
+    if entry.get("kind") == "arco":
+        return _request("POST", "/api/arco", json=entry["payload"]).json()
+
+
     payload = entry["payload"]
     response = _request("POST", "/api/sessions", json=payload).json()
 
@@ -309,6 +323,9 @@ def _push(entry: dict) -> dict:
 
 
 def _pending_path(payload: dict) -> Path:
+    if "request_id" in payload:
+        stamp = payload["requested_at"].replace(":", "").replace("-", "")
+        return PENDING_DIR / f"arco_{payload['participant_id']}_{payload['request_id']}_{stamp}.json"
     return PENDING_DIR / f"{payload['participant_id']}_{payload['session_id']}.json"
 
 
@@ -401,3 +418,37 @@ def flush_pending_sync() -> dict:
 
     result["pending"] = pending_count()
     return result
+
+
+# ============================================================
+# SOLICITUDES ARCO
+# ============================================================
+
+def send_arco_request(request: dict, access_code: str) -> bool:
+    """
+    Envía al servidor una solicitud ARCO registrada en la app.
+    Devuelve True si llegó; si no hay conexión, la deja en la cola de
+    reenvío (data/pending_sync/) y devuelve False.
+    """
+
+    entry = {
+        "kind": "arco",
+        "payload": {
+            "access_code": access_code,
+            "participant_id": request["participant_id"],
+            "request_id": request["request_id"],
+            "right_type": request["right_type"],
+            "notes": request.get("notes", ""),
+            "requested_at": request["requested_at"],
+        },
+        "files": [],
+        "uploaded": [],
+        "queued_at": time.time(),
+    }
+
+    try:
+        _push(entry)
+        return True
+    except ServerUnavailable:
+        _save_pending(entry)
+        return False

@@ -213,11 +213,19 @@ python -m server.manage new-participant --count 5       # pre-registrar códigos
 
 Cuando completes la muestra, pon `FENO_ALLOW_REGISTRATION=false` en `server/.env` y reinicia el servidor.
 
-**Respaldo de la base del servidor.** No la copies mientras el servidor está escribiendo. Usa la copia en caliente de SQLite:
+**Respaldo de la base del servidor.** Usa siempre el comando de respaldo: copia en caliente la base (incluido lo que todavía está en `fenotipado_server.db-wal`), la verifica y copia de forma incremental los archivos de `server/uploads/`:
 
 ```powershell
-python -c "import sqlite3; s=sqlite3.connect('server/fenotipado_server.db'); d=sqlite3.connect('backups/server_backup.db'); s.backup(d)"
+python -m server.manage backup
 ```
+
+Los respaldos quedan en `backups\servidor\` (se conservan los últimos 14). Para guardarlos en otro disco, define `FENO_BACKUP_DIR` en `server/.env`. Guarda también una copia de `server/.env` en un lugar seguro: sin `FENO_SECRET_KEY` los códigos de acceso no se pueden validar. Nunca copies solo el `.db` a mano con el servidor encendido: perderías las sesiones más recientes.
+
+**Arranque automático y respaldo diario.** Doble clic, una sola vez, en `scripts\configurar_inicio_automatico.bat`. Crea dos tareas en el Programador de tareas de Windows: el servidor arranca al iniciar sesión y se hace un respaldo diario a las 23:30 (registro en `backups\respaldos.log`). Si Windows se reinicia por una actualización, el servidor vuelve en cuanto inicies sesión. Para quitarlo: `scripts\quitar_inicio_automatico.bat`.
+
+**Solicitudes ARCO.** Las que registran los participantes en la app llegan también al servidor: `python -m server.manage list-arco`, o en el panel, sección ARCO → "Solicitudes recibidas en el servidor".
+
+**Tareas canceladas.** Si un participante cancela o cierra una tarea antes de terminar, la sesión no se registra y la app le pide repetirla. Los registros crudos del intento se apartan en `data\raw\incompletas\` y la sesión completada lleva la columna `intentos_incompletos`.
 
 ## 6. Derechos ARCO (cancelación)
 

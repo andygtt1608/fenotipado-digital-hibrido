@@ -5,6 +5,8 @@ Herramientas de administración del servidor (solo para la investigadora).
     python -m server.manage list                 # participantes y nº de sesiones
     python -m server.manage new-participant      # pre-registra (sesiones presenciales)
     python -m server.manage import-registry      # importa participantes locales existentes
+    python -m server.manage list-arco            # solicitudes ARCO enviadas desde la app
+    python -m server.manage backup               # respaldo verificado (base + archivos)
     python -m server.manage cancel P012          # cancelación ARCO en el servidor
 """
 
@@ -139,6 +141,86 @@ def cmd_import_registry(args) -> None:
     print(f"Importados: {imported} · Omitidos (ya existían o incompletos): {skipped}")
 
 
+def cmd_list_arco(_args) -> None:
+    database, _ = _db()
+    rows = database.list_arco_requests()
+
+    if not rows:
+        print("No hay solicitudes ARCO recibidas en el servidor.")
+        return
+
+    print(f"{'Recibida':<27}{'ID':<8}{'Folio':<12}{'Derecho':<15}Notas")
+    for row in rows:
+        notes = (row["notes"] or "").replace("\n", " ")
+        print(
+            f"{row['received_at']:<27}{row['participant_id']:<8}"
+            f"{row['request_id']:<12}{row['right_type']:<15}{notes[:60]}"
+        )
+
+
+def cmd_backup(args) -> None:
+    """
+    Respaldo en caliente de la base del servidor (API de respaldo de
+    SQLite: incluye lo que aún está en el archivo -wal) y copia
+    incremental de los archivos recibidos (server/uploads/).
+    Conserva los últimos N respaldos de la base.
+    """
+
+    import os
+    import sqlite3
+    from datetime import datetime
+
+    _, settings = _db()
+
+    backup_root = Path(
+        os.environ.get("FENO_BACKUP_DIR") or (BASE_DIR / "backups" / "servidor")
+    )
+    backup_root.mkdir(parents=True, exist_ok=True)
+
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    target = backup_root / f"servidor_{stamp}.db"
+
+    source = sqlite3.connect(settings.db_path)
+    destination = sqlite3.connect(target)
+    with destination:
+        source.backup(destination)
+    check = destination.execute("PRAGMA integrity_check").fetchone()[0]
+    sessions = destination.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
+    participants = destination.execute("SELECT COUNT(*) FROM participants").fetchone()[0]
+    destination.close()
+    source.close()
+
+    if check != "ok":
+        print(f"ERROR: el respaldo {target.name} no pasó la verificación ({check}).")
+        sys.exit(1)
+
+    # Copia incremental de los archivos recibidos
+    copied = 0
+    uploads_backup = backup_root / "uploads"
+    if settings.uploads_dir.exists():
+        for path in settings.uploads_dir.rglob("*"):
+            if not path.is_file():
+                continue
+            dest = uploads_backup / path.relative_to(settings.uploads_dir)
+            if dest.exists() and dest.stat().st_size == path.stat().st_size:
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, dest)
+            copied += 1
+
+    # Conservar solo los últimos N respaldos de la base
+    old = sorted(backup_root.glob("servidor_*.db"))[:-args.keep]
+    for path in old:
+        path.unlink()
+
+    print(f"Respaldo verificado: {target}")
+    print(f"  {participants} participantes, {sessions} sesiones")
+    print(f"  {copied} archivos nuevos copiados a {uploads_backup}")
+    print(f"  Se conservan los últimos {args.keep} respaldos de la base.")
+    print("Recuerda guardar también una copia de server/.env en un lugar seguro:")
+    print("sin FENO_SECRET_KEY los códigos de acceso no se pueden validar.")
+
+
 def cmd_cancel(args) -> None:
     database, settings = _db()
     pid = args.participant_id.strip().upper()
@@ -187,6 +269,13 @@ def main() -> None:
     p = sub.add_parser("import-registry", help="Importa el registro local existente")
     p.add_argument("--path", default="")
     p.set_defaults(func=cmd_import_registry)
+
+    p = sub.add_parser("backup", help="Respaldo verificado de la base y de los archivos")
+    p.add_argument("--keep", type=int, default=14, help="Respaldos de la base a conservar")
+    p.set_defaults(func=cmd_backup)
+
+    p = sub.add_parser("list-arco", help="Solicitudes ARCO recibidas desde la app")
+    p.set_defaults(func=cmd_list_arco)
 
     p = sub.add_parser("cancel", help="Cancelación ARCO en el servidor")
     p.add_argument("participant_id")

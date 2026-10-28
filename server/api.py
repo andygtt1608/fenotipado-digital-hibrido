@@ -55,6 +55,15 @@ class AccessCodeBody(BaseModel):
     access_code: str = Field(min_length=6, max_length=20)
 
 
+class ArcoPayload(BaseModel):
+    access_code: str = Field(min_length=6, max_length=20)
+    participant_id: str = Field(pattern=PID_PATTERN)
+    request_id: str = Field(min_length=1, max_length=40)
+    right_type: str = Field(pattern=r"^(acceso|rectificacion|cancelacion|oposicion)$")
+    notes: str = Field(default="", max_length=2000)
+    requested_at: str = Field(min_length=10, max_length=40)
+
+
 class SessionPayload(BaseModel):
     access_code: str = Field(min_length=6, max_length=20)
 
@@ -277,6 +286,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "participant_id": session.participant_id,
             "session_id": session.session_id,
         }
+
+    @app.post("/api/arco")
+    def receive_arco_request(
+        body: ArcoPayload,
+        request: Request,
+        modality: Annotated[str, Depends(require_device)],
+    ):
+        """
+        Solicitudes ARCO registradas en la app. Así llegan también las de
+        participantes remotos, que antes solo quedaban en su equipo.
+        """
+
+        require_code_for(request, body.participant_id, body.access_code)
+
+        data = body.model_dump(exclude={"access_code"})
+        data["modality"] = modality
+
+        stored = database.save_arco_request(data)
+
+        return {"status": "stored" if stored else "already_stored"}
 
     @app.put("/api/sessions/{participant_id}/{session_id}/files/{file_name}")
     async def upload_session_file(

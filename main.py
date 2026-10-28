@@ -47,6 +47,11 @@ from processing.study_protocol import (
     task_for_session,
 )
 from processing.nasa_tlx import ask_nasa_tlx, save_tlx
+from processing.task_attempts import (
+    record_incomplete_attempt,
+    set_aside_raw_files,
+    task_completed,
+)
 from processing.backup_manager import (
     create_backup,
     verify_backup,
@@ -67,6 +72,7 @@ from processing.api_client import (
     load_client_config,
     pending_count,
     register_participant_remote,
+    send_arco_request,
     send_session_summary,
     verify_participant_remote,
 )
@@ -215,23 +221,24 @@ class FenotipadoApp(ctk.CTk):
             command=self.start_session
         ).grid(row=3, column=0, padx=28, pady=8, sticky="ew")
 
-        ctk.CTkButton(
-            sidebar,
-            text="Detener captura",
-            height=42,
-            fg_color="#b91c1c",
-            hover_color="#991b1b",
-            command=self.stop_background_processes
-        ).grid(row=4, column=0, padx=28, pady=8, sticky="ew")
+        if not self.participant_mode():
+            ctk.CTkButton(
+                sidebar,
+                text="Detener captura",
+                height=42,
+                fg_color="#b91c1c",
+                hover_color="#991b1b",
+                command=self.stop_background_processes
+            ).grid(row=4, column=0, padx=28, pady=8, sticky="ew")
 
-        ctk.CTkButton(
-            sidebar,
-            text="Procesar datos manualmente",
-            height=42,
-            fg_color="#2563eb",
-            hover_color="#1d4ed8",
-            command=self.run_pipeline
-        ).grid(row=5, column=0, padx=28, pady=8, sticky="ew")
+            ctk.CTkButton(
+                sidebar,
+                text="Procesar datos manualmente",
+                height=42,
+                fg_color="#2563eb",
+                hover_color="#1d4ed8",
+                command=self.run_pipeline
+            ).grid(row=5, column=0, padx=28, pady=8, sticky="ew")
 
         ctk.CTkButton(
             sidebar,
@@ -246,14 +253,15 @@ class FenotipadoApp(ctk.CTk):
             command=self.open_dashboard
         ).grid(row=6, column=0, padx=28, pady=8, sticky="ew")
 
-        ctk. CTkButton(
-            sidebar,
-            text="📄 Exportar Resultados",
-            height=42,
-            fg_color="#0f766e",
-            hover_color="#115e59",
-            command=self.export_report
-        ).grid(row=7, column=0, padx=28, pady=8, sticky="ew")
+        if not self.participant_mode():
+            ctk. CTkButton(
+                sidebar,
+                text="📄 Exportar Resultados",
+                height=42,
+                fg_color="#0f766e",
+                hover_color="#115e59",
+                command=self.export_report
+            ).grid(row=7, column=0, padx=28, pady=8, sticky="ew")
 
         self.arco_button = ctk.CTkButton(
             sidebar,
@@ -281,14 +289,22 @@ class FenotipadoApp(ctk.CTk):
 
         header = ctk.CTkLabel(
             main_area,
-            text="Configuración experimental",
+            text=(
+                "Tu sesión"
+                if self.participant_mode()
+                else "Configuración experimental"
+            ),
             font=ctk.CTkFont(size=26, weight="bold")
         )
         header.grid(row=0, column=0, padx=30, pady=(30, 8), sticky="w")
 
         desc = ctk.CTkLabel(
             main_area,
-            text="Define los datos de sesión y selecciona la tarea cognitiva a ejecutar.",
+            text=(
+                "Identifícate con tu código y realiza la tarea que te corresponde."
+                if self.participant_mode()
+                else "Define los datos de sesión y selecciona la tarea cognitiva a ejecutar."
+            ),
             text_color="gray75",
             font=ctk.CTkFont(size=14)
         )
@@ -374,12 +390,14 @@ class FenotipadoApp(ctk.CTk):
             sticky="w"
         )
 
-        self.add_input(
-            form,
-            "Condición",
-            self.condition_var,
-            3
-        )
+        # La condición experimental la fija el equipo de investigación.
+        if not self.participant_mode():
+            self.add_input(
+                form,
+                "Condición",
+                self.condition_var,
+                3
+            )
 
         ctk.CTkLabel(
             form,
@@ -407,6 +425,11 @@ class FenotipadoApp(ctk.CTk):
         )
         self.task_info.grid(row=3, column=0, padx=30, pady=(10, 5), sticky="w")
 
+        if self.counterbalanced():
+            self.task_info.configure(
+                text="La tarea se asigna automáticamente al identificarte."
+            )
+
         cards = ctk.CTkFrame(main_area, fg_color="transparent")
         cards.grid(row=4, column=0, padx=30, pady=20, sticky="ew")
         cards.grid_columnconfigure((0, 1, 2), weight=1)
@@ -433,11 +456,18 @@ class FenotipadoApp(ctk.CTk):
         note = ctk.CTkLabel(
             main_area,
             text=(
-                "Flujo recomendado: Iniciar experimento → realizar tarea → detener captura "
-                "→ procesar datos → abrir dashboard."
-                "Modo automático: usa 'Experimento Completo'. "
-                "Los botones manuales permiten reprocesar datos o revisar el dashboard sin ejecutar una nueva tarea."
-
+                (
+                    "Cómo participar: da clic en \"Experimento Completo\", "
+                    "realiza la tarea y responde el cuestionario breve al "
+                    "terminar. Durante la tarea no presiones Esc, F8, F9 ni F10."
+                )
+                if self.participant_mode()
+                else (
+                    "Flujo recomendado: Iniciar experimento → realizar tarea → detener captura "
+                    "→ procesar datos → abrir dashboard. "
+                    "Modo automático: usa 'Experimento Completo'. "
+                    "Los botones manuales permiten reprocesar datos o revisar el dashboard sin ejecutar una nueva tarea."
+                )
             ),
             text_color="gray70",
             wraplength=600,
@@ -468,13 +498,24 @@ class FenotipadoApp(ctk.CTk):
             font=ctk.CTkFont(size=16, weight="bold")
         ).pack(anchor="w", padx=18, pady=(16, 6))
 
-        ctk.CTkLabel(
+        body = ctk.CTkLabel(
             card,
             text=text,
             text_color="gray75",
             wraplength=180,
-            justify="left"
-        ).pack(anchor="w", padx=18, pady=(0, 18))
+            justify="left",
+            anchor="w"
+        )
+        body.pack(anchor="w", fill="x", padx=18, pady=(0, 18))
+
+        # Ajustar el ancho de línea al tamaño real de la tarjeta para que
+        # el texto no se corte cuando la ventana es angosta.
+        card.bind(
+            "<Configure>",
+            lambda event, label=body: label.configure(
+                wraplength=max(120, event.width - 40)
+            )
+        )
 
 
     def show_privacy_notice(self):
@@ -1279,6 +1320,27 @@ class FenotipadoApp(ctk.CTk):
                     notes=notes,
                 )
 
+                # Enviar al servidor para que llegue al equipo de
+                # investigación también en participación remota.
+                try:
+                    delivered = send_arco_request(
+                        request,
+                        self.access_code_var.get().strip().upper(),
+                    )
+                except Exception as send_error:
+                    print("[ARCO] No se pudo enviar al servidor:", send_error)
+                    delivered = False
+
+                delivery_text = (
+                    "La solicitud ya llegó al equipo de investigación."
+                    if delivered
+                    else (
+                        "Se enviará al equipo de investigación en cuanto "
+                        "haya conexión. Si es urgente, escribe también a "
+                        "al243865@edu.uaa.mx con tu número de participante."
+                    )
+                )
+
                 messagebox.showinfo(
                     "Solicitud registrada",
                     (
@@ -1286,6 +1348,7 @@ class FenotipadoApp(ctk.CTk):
                         f"Folio: {request['request_id']}\n"
                         f"Derecho: {selected}\n"
                         f"Estado: {request['status']}\n\n"
+                        f"{delivery_text}\n\n"
                         "Conserva el folio para futuras consultas."
                     )
                 )
@@ -1537,6 +1600,15 @@ class FenotipadoApp(ctk.CTk):
 
         self.stop_capture_only()
 
+        # Tarea cancelada o interrumpida: no cuenta como sesión.
+        if self.current_config and not task_completed(
+            self.current_config["task_type"],
+            self.current_config["session_id"],
+            self.session_started_at,
+        ):
+            self.handle_incomplete_task()
+            return
+
         # NASA-TLX: carga percibida de la tarea que acaba de terminar.
         if self.current_config and load_client_config().get("nasa_tlx", True):
             try:
@@ -1718,6 +1790,38 @@ class FenotipadoApp(ctk.CTk):
                 f"No se pudo ejecutar el pipeline:\n{e}"
             )
 
+    def handle_incomplete_task(self):
+        """
+        La tarea terminó sin generar resultados (Cancelar, ventana
+        cerrada o interrupción). No se registra la sesión, el protocolo
+        no avanza y los registros crudos del intento se apartan.
+        """
+
+        try:
+            set_aside_raw_files(self.session_started_at)
+            record_incomplete_attempt(
+                self.current_config["participant_id"],
+                self.current_config["session_id"],
+                self.current_config["task_type"],
+                self.session_started_at,
+            )
+        except Exception as error:
+            print("[TAREA] No se pudo registrar el intento incompleto:", error)
+
+        self.set_status("tarea no completada", "#f59e0b")
+
+        messagebox.showwarning(
+            "Tarea no completada",
+            (
+                "La tarea se cerró antes de terminar, así que esta sesión "
+                "no se guardó.\n\n"
+                "Cuando estés listo, da clic en \"Experimento Completo\" "
+                "para repetir la misma tarea desde el inicio."
+            )
+        )
+
+        self.refresh_participant_session_info()
+
     def sync_pending_in_background(self):
         """
         Reenvía en segundo plano las sesiones en cola, sin congelar
@@ -1790,13 +1894,26 @@ class FenotipadoApp(ctk.CTk):
             self.set_status("error", "#ef4444")
             messagebox.showerror("Error", f"No se pudo ejecutar el pipeline:\n{e}")
 
+    def participant_mode(self):
+        """
+        Interfaz para participantes: en el .exe (o con
+        "participant_mode": true en client_config.json) se ocultan las
+        herramientas del equipo de investigación.
+        """
+
+        return is_frozen() or load_client_config().get("participant_mode", False)
+
     def use_results_portal(self):
         """
         En el .exe de participantes los resultados se consultan en el
         portal web del servidor (Streamlit no se incluye en el paquete).
         """
 
-        return is_frozen() or load_client_config().get("results_portal", False)
+        return (
+            is_frozen()
+            or self.participant_mode()
+            or load_client_config().get("results_portal", False)
+        )
 
     def open_dashboard(self):
         if self.use_results_portal():
