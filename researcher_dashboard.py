@@ -60,6 +60,29 @@ st.caption(
     "los participantes."
 )
 
+# Solicitudes enviadas desde la app al servidor (incluye participantes
+# remotos, cuyas solicitudes locales quedan en su propio equipo).
+try:
+    from processing.server_data import server_arco_requests
+
+    server_arco_df = server_arco_requests()
+except Exception:
+    server_arco_df = pd.DataFrame()
+
+with st.expander(
+    f"📨 Solicitudes recibidas en el servidor ({len(server_arco_df)})",
+    expanded=not server_arco_df.empty,
+):
+    if server_arco_df.empty:
+        st.caption("No hay solicitudes ARCO recibidas en el servidor.")
+    else:
+        st.dataframe(server_arco_df, hide_index=True, use_container_width=True)
+        st.caption(
+            "Para atender una cancelación en el servidor usa "
+            "`python -m server.manage cancel P0XX`; los datos locales de "
+            "este equipo se gestionan abajo."
+        )
+
 arco_requests = load_requests()
 
 if not arco_requests:

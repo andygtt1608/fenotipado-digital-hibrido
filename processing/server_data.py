@@ -87,6 +87,24 @@ def load_server_summaries() -> pd.DataFrame:
     return pd.DataFrame(records)
 
 
+def server_arco_requests() -> pd.DataFrame:
+    path = server_db_path()
+
+    if not path.exists():
+        return pd.DataFrame()
+
+    try:
+        with _connect_read_only(path) as connection:
+            rows = connection.execute(
+                "SELECT received_at, participant_id, request_id, right_type, "
+                "notes, modality FROM arco_requests ORDER BY received_at DESC"
+            ).fetchall()
+    except sqlite3.Error:
+        return pd.DataFrame()
+
+    return pd.DataFrame([dict(r) for r in rows])
+
+
 def server_participants() -> pd.DataFrame:
     path = server_db_path()
 

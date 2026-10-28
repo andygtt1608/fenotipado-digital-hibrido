@@ -182,6 +182,7 @@ def main() -> None:
                 "upload_processed_files": True,
                 "upload_raw_files": True,
                 "task_assignment": "counterbalanced",
+                "participant_mode": True,
                 "nasa_tlx": True,
                 "pre_session_form_url": args.formulario_inicial,
                 "post_study_form_url": args.formulario_final,
