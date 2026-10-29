@@ -234,12 +234,24 @@ def main() -> None:
     app_dir = dist_root / APP_NAME
 
     # Verificaciones de seguridad del paquete
+    # Archivos sensibles en cualquier parte del paquete, y las carpetas de
+    # datos o del servidor del proyecto en la raíz de la app. (Las
+    # bibliotecas pueden traer sus propias carpetas "data" internas, p. ej.
+    # pyarrow/tests/data; esas no son datos del estudio.)
     problems = [
         str(path.relative_to(app_dir))
         for path in app_dir.rglob("*")
         if path.name in FORBIDDEN
-        or (path.is_dir() and path.name == "data")
-        or (path.is_dir() and path.name == "server")
+    ]
+    problems += [
+        name
+        for name in ("data", "server")
+        if (app_dir / name).exists()
+    ]
+    problems += [
+        str(path.relative_to(app_dir))
+        for path in app_dir.rglob("*.csv")
+        if path.name.startswith(("session_", "window_session_", "summary_", "nasa_tlx_"))
     ]
 
     if problems:
