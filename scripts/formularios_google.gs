@@ -438,7 +438,8 @@ const FORMULARIOS = {
 };
 
 function instalarEnvioAutomatico() {
-  if (CLAVE_FORMULARIOS.indexOf('PEGA_AQUI') === 0) {
+  // Las claves reales miden 43 caracteres y no tienen espacios ni guiones bajos.
+  if (CLAVE_FORMULARIOS.length < 30 || CLAVE_FORMULARIOS.indexOf('_CLAVE_') !== -1) {
     throw new Error('Primero pega en CLAVE_FORMULARIOS la clave de "python -m server.manage forms-key".');
   }
 
