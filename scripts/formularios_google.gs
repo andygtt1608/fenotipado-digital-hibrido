@@ -413,3 +413,120 @@ function actualizarUEQ() {
   Logger.log('Listo: UEQ-S actualizado (8 pares en español).');
   Logger.log('Revísalo aquí: ' + form.getEditUrl());
 }
+
+// ==================================================================
+// ENVÍO AUTOMÁTICO DE RESPUESTAS AL SERVIDOR DEL ESTUDIO
+// ==================================================================
+//
+// Con esto las respuestas llegan solas a tu panel de investigación, sin
+// descargar CSV.
+//
+//   1. En tu PC: python -m server.manage forms-key   (copia la clave)
+//   2. Pega la clave abajo en CLAVE_FORMULARIOS y revisa SERVIDOR_URL.
+//   3. Guarda y ejecuta la función instalarEnvioAutomatico (una sola vez).
+//      Google pedirá permiso para "conectarse a un servicio externo".
+//
+// Cada respuesta se envía al momento. Además, cada hora se reenvían todas
+// (por si tu PC estaba apagada); el servidor ignora las que ya tenía.
+
+const SERVIDOR_URL = 'https://fenotipado.tailbee0bf.ts.net';
+const CLAVE_FORMULARIOS = 'PEGA_AQUI_LA_CLAVE_DE_FORMS_KEY';
+
+const FORMULARIOS = {
+  'Fenotipado Digital · Cuestionario inicial': 'inicial',
+  'Fenotipado Digital · Cuestionario final': 'final'
+};
+
+function instalarEnvioAutomatico() {
+  if (CLAVE_FORMULARIOS.indexOf('PEGA_AQUI') === 0) {
+    throw new Error('Primero pega en CLAVE_FORMULARIOS la clave de "python -m server.manage forms-key".');
+  }
+
+  // Quitar activadores anteriores de este proyecto para no duplicarlos
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    const f = t.getHandlerFunction();
+    if (f === 'alEnviarRespuesta' || f === 'enviarRespuestasExistentes') {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+
+  Object.keys(FORMULARIOS).forEach(function (titulo) {
+    const form = buscarFormulario_(titulo);
+    ScriptApp.newTrigger('alEnviarRespuesta').forForm(form).onFormSubmit().create();
+  });
+
+  ScriptApp.newTrigger('enviarRespuestasExistentes').timeBased().everyHours(1).create();
+
+  Logger.log('Envío automático activado para los dos cuestionarios.');
+  enviarRespuestasExistentes();
+}
+
+// Se ejecuta sola cada vez que alguien envía un formulario.
+function alEnviarRespuesta(e) {
+  const kind = FORMULARIOS[e.source.getTitle()];
+  if (!kind) return;
+  enviarRespuesta_(kind, e.response);
+}
+
+// Reenvía todas las respuestas (el servidor descarta las repetidas).
+function enviarRespuestasExistentes() {
+  Object.keys(FORMULARIOS).forEach(function (titulo) {
+    const form = buscarFormulario_(titulo);
+    const kind = FORMULARIOS[titulo];
+    let enviadas = 0;
+    let errores = 0;
+    form.getResponses().forEach(function (respuesta) {
+      if (enviarRespuesta_(kind, respuesta)) { enviadas++; } else { errores++; }
+    });
+    Logger.log(titulo + ': ' + enviadas + ' enviadas, ' + errores + ' con error.');
+  });
+}
+
+// Convierte una respuesta al mismo formato que la descarga en CSV:
+// { "Título de la pregunta": "respuesta", "Cuadrícula [fila]": "opción" }
+function respuestaComoTabla_(respuesta) {
+  const answers = {};
+  respuesta.getItemResponses().forEach(function (ir) {
+    const item = ir.getItem();
+    const titulo = item.getTitle();
+    const valor = ir.getResponse();
+
+    if (item.getType() === FormApp.ItemType.GRID) {
+      const filas = item.asGridItem().getRows();
+      filas.forEach(function (fila, i) {
+        answers[titulo + ' [' + fila + ']'] = (valor && valor[i]) ? String(valor[i]) : '';
+      });
+    } else if (Array.isArray(valor)) {
+      answers[titulo] = valor.join(', ');
+    } else {
+      answers[titulo] = valor === null || valor === undefined ? '' : String(valor);
+    }
+  });
+  return answers;
+}
+
+function enviarRespuesta_(kind, respuesta) {
+  const answers = respuestaComoTabla_(respuesta);
+  const pid = String(answers['Número de participante'] || '').trim().toUpperCase();
+  if (!/^P[0-9]{3,6}$/.test(pid)) return false;
+
+  const r = UrlFetchApp.fetch(SERVIDOR_URL + '/api/forms/' + kind, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'X-Forms-Key': CLAVE_FORMULARIOS },
+    payload: JSON.stringify({
+      participant_id: pid,
+      response_id: respuesta.getId(),
+      submitted_at: respuesta.getTimestamp().toISOString(),
+      answers: answers
+    }),
+    muteHttpExceptions: true
+  });
+
+  const code = r.getResponseCode();
+  if (code !== 200) {
+    Logger.log('No se pudo enviar ' + pid + ' (' + kind + '): HTTP ' + code + ' ' + r.getContentText().slice(0, 200));
+    return false;
+  }
+  return true;
+}

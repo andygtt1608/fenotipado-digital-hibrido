@@ -92,6 +92,8 @@ class Settings:
     participant_id_start: int = 1
     portal_session_hours: int = 2
     max_upload_mb: int = 25
+    timezone: str = "America/Mexico_City"
+    forms_key: str = ""
 
 
 def load_settings() -> Settings:
@@ -121,4 +123,6 @@ def load_settings() -> Settings:
         participant_id_start=int(get("FENO_PARTICIPANT_ID_START", "1") or 1),
         portal_session_hours=int(get("FENO_PORTAL_SESSION_HOURS", "2") or 2),
         max_upload_mb=int(get("FENO_MAX_UPLOAD_MB", "25") or 25),
+        timezone=get("FENO_TIMEZONE", "America/Mexico_City") or "America/Mexico_City",
+        forms_key=get("FENO_FORMS_KEY"),
     )

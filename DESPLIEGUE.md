@@ -185,7 +185,17 @@ En Google Forms, el enlace prellenado se obtiene en ⋮ → "Obtener enlace prel
 
 Para pruebas de desarrollo sin protocolo, pon `"task_assignment": "free"` en `config/client_config.json`.
 
-### Respuestas de los cuestionarios en el panel
+### Respuestas de los cuestionarios en el panel (automático)
+
+Las respuestas de Google Forms pueden llegar solas a tu servidor en cuanto el participante envía el formulario:
+
+1. En tu PC: `python -m server.manage forms-key`. Agrega `FENO_FORMS_KEY` a `server/.env` si falta y la muestra. **Reinicia el servidor.**
+2. En script.google.com, pega el `formularios_google.gs` actualizado, escribe esa clave en `CLAVE_FORMULARIOS` y revisa `SERVIDOR_URL`.
+3. Ejecuta **una sola vez** la función `instalarEnvioAutomatico`. Google pedirá permiso para "conectarse a un servicio externo".
+
+Desde entonces cada respuesta se envía al momento, y cada hora se reenvían todas por si tu PC estaba apagada (el servidor ignora las repetidas). La app también usa esto: si el servidor ya recibió el cuestionario inicial de un participante, no se lo vuelve a ofrecer; si no, se lo recuerda antes de su primera prueba.
+
+### Respuestas de los cuestionarios en el panel (manual, alternativa)
 
 1. En cada formulario: **Respuestas → Vincular con Hojas de cálculo**.
 2. En la hoja: **Archivo → Descargar → Valores separados por comas (.csv)**.

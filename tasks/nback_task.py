@@ -119,7 +119,7 @@ class NBackTask(ctk.CTk):
 
         subtitle = ctk.CTkLabel(
             header,
-            text="Carga cognitiva alta · Indica si la letra actual coincide con la anterior.",
+            text="Carga cognitiva alta · ¿La letra es igual a la inmediata anterior?",
             font=ctk.CTkFont(size=15),
             text_color="gray75"
         )
@@ -156,10 +156,11 @@ class NBackTask(ctk.CTk):
         instructions = ctk.CTkLabel(
             main_card,
             text=(
-                f"Regla {N_BACK}-Back:\n"
-                "Presiona SÍ si la letra actual es igual a la letra anterior.\n"
-                "Presiona NO si es diferente.\n"
-                "Solo se permite una respuesta por estímulo."
+                "Compara cada letra SOLO con la que apareció JUSTO ANTES.\n"
+                "SÍ coincide: es la misma letra que la inmediata anterior.\n"
+                "NO coincide: es distinta (aunque haya salido antes).\n"
+                "Ejemplo:  B → K → K (SÍ) → B (NO, la anterior fue K)\n"
+                f"Una respuesta por letra; cada letra dura {DISPLAY_TIME_MS / 1000:g} segundos."
             ),
             font=ctk.CTkFont(size=16),
             text_color="gray80",

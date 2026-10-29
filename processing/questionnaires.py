@@ -2,7 +2,13 @@
 Respuestas de los cuestionarios externos (Google Forms) para el panel
 del investigador.
 
-Uso:
+Fuentes (se combinan; si un participante aparece en ambas, se usa la
+respuesta más reciente):
+  A. Automática: el Apps Script del estudio envía cada respuesta al
+     servidor al momento de enviarse (tabla form_responses).
+  B. Manual: CSV descargados de Google Forms, como se describe abajo.
+
+Uso manual:
   1. En cada formulario: Respuestas -> Vincular con Hojas de cálculo.
   2. En la hoja: Archivo -> Descargar -> Valores separados por comas (.csv).
   3. Guarda los archivos en data/questionnaires/ con un nombre que empiece por:
@@ -125,7 +131,9 @@ def _one_row_per_participant(df: pd.DataFrame) -> pd.DataFrame:
 
     ts_col = _timestamp_column(df)
     if ts_col:
-        df["_order"] = pd.to_datetime(df[ts_col], errors="coerce", dayfirst=True)
+        df["_order"] = pd.to_datetime(
+            df[ts_col], errors="coerce", dayfirst=True, format="mixed", utc=True
+        )
         df = df.sort_values("_order", kind="stable")
 
     counts = df.groupby("participant_id").size().rename("respuestas")
@@ -210,12 +218,35 @@ def score_ueq_s(df: pd.DataFrame) -> pd.DataFrame:
 # API para el panel
 # ============================================================
 
-def load_initial(folder: Path = QUESTIONNAIRES_DIR) -> pd.DataFrame:
-    path = _latest("inicial", folder)
-    if path is None:
+def _raw_responses(kind: str, folder: Path, include_server: bool) -> pd.DataFrame:
+    frames = []
+
+    if include_server:
+        try:
+            from processing.server_data import server_form_responses
+
+            server_df = server_form_responses(kind)
+            if not server_df.empty:
+                frames.append(server_df)
+        except Exception:
+            pass
+
+    path = _latest(kind, folder)
+    if path is not None:
+        frames.append(_read_csv(path))
+
+    if not frames:
         return pd.DataFrame()
 
-    df = _one_row_per_participant(_read_csv(path))
+    return pd.concat(frames, ignore_index=True, sort=False).fillna("")
+
+
+def load_initial(folder: Path = QUESTIONNAIRES_DIR, include_server: bool = True) -> pd.DataFrame:
+    raw = _raw_responses("inicial", folder, include_server)
+    if raw.empty:
+        return pd.DataFrame()
+
+    df = _one_row_per_participant(raw)
     if df.empty:
         return df
 
@@ -234,12 +265,12 @@ def load_initial(folder: Path = QUESTIONNAIRES_DIR) -> pd.DataFrame:
     return out.join(score_asrs(df))
 
 
-def load_final(folder: Path = QUESTIONNAIRES_DIR) -> pd.DataFrame:
-    path = _latest("final", folder)
-    if path is None:
+def load_final(folder: Path = QUESTIONNAIRES_DIR, include_server: bool = True) -> pd.DataFrame:
+    raw = _raw_responses("final", folder, include_server)
+    if raw.empty:
         return pd.DataFrame()
 
-    df = _one_row_per_participant(_read_csv(path))
+    df = _one_row_per_participant(raw)
     if df.empty:
         return df
 
@@ -250,11 +281,11 @@ def load_final(folder: Path = QUESTIONNAIRES_DIR) -> pd.DataFrame:
     return out.join(score_ueq_s(df))
 
 
-def load_questionnaires(folder: Path = QUESTIONNAIRES_DIR) -> pd.DataFrame:
+def load_questionnaires(folder: Path = QUESTIONNAIRES_DIR, include_server: bool = True) -> pd.DataFrame:
     """Una fila por participante con todo lo de ambos cuestionarios."""
 
-    initial = load_initial(folder)
-    final = load_final(folder)
+    initial = load_initial(folder, include_server)
+    final = load_final(folder, include_server)
 
     if initial.empty and final.empty:
         return pd.DataFrame()

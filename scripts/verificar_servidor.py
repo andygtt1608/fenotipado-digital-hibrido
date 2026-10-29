@@ -147,7 +147,7 @@ def main() -> int:
         print("\n4. Portal del participante")
         portal_a = requests.Session()
         r = portal_a.post(f"{URL}/portal/login", data={"access_code": a["access_code"]})
-        check(r.ok and "Sesión S001" in r.text and "75 / 100" in r.text,
+        check(r.ok and "Prueba 1" in r.text and "75 / 100" in r.text,
               "P901 inicia sesión y ve su resultado")
         mine = portal_a.get(f"{URL}/api/me/sessions").json()
         check(mine.get("participant_id") == "P901" and len(mine.get("sessions", [])) == 1,

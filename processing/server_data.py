@@ -105,6 +105,43 @@ def server_arco_requests() -> pd.DataFrame:
     return pd.DataFrame([dict(r) for r in rows])
 
 
+def server_form_responses(kind: str) -> pd.DataFrame:
+    """
+    Respuestas de un cuestionario enviadas por Google Forms al servidor,
+    con las mismas columnas que la descarga en CSV de Google
+    ("Marca temporal", "Número de participante", títulos de preguntas).
+    """
+
+    path = server_db_path()
+
+    if not path.exists():
+        return pd.DataFrame()
+
+    try:
+        with _connect_read_only(path) as connection:
+            rows = connection.execute(
+                "SELECT participant_id, submitted_at, answers_json "
+                "FROM form_responses WHERE kind = ?",
+                (kind,),
+            ).fetchall()
+    except sqlite3.Error:
+        return pd.DataFrame()
+
+    records = []
+
+    for row in rows:
+        try:
+            answers = json.loads(row["answers_json"])
+        except ValueError:
+            continue
+        record = {str(k): "" if v is None else str(v) for k, v in answers.items()}
+        record["Marca temporal"] = row["submitted_at"]
+        record["Número de participante"] = row["participant_id"]
+        records.append(record)
+
+    return pd.DataFrame(records).fillna("") if records else pd.DataFrame()
+
+
 def server_participants() -> pd.DataFrame:
     path = server_db_path()
 
