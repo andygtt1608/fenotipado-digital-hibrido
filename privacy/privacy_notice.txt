@@ -59,6 +59,8 @@ Los registros detallados se envían porque el análisis de la investigación req
 
 El servidor del proyecto es un equipo de cómputo bajo resguardo de la responsable. La información viaja cifrada (HTTPS) a través de un túnel seguro (Tailscale Funnel); el cifrado termina en el servidor del proyecto. El código de acceso no se guarda en texto legible en el servidor.
 
+Los cuestionarios inicial y final se responden en Google Forms, servicio de Google LLC que actúa únicamente como proveedor tecnológico para recabar las respuestas. En esos cuestionarios no se solicita tu nombre ni tu correo: te identificas con tu número de participante. Sus respuestas se copian automáticamente al servidor del proyecto mediante una conexión cifrada.
+
 Consulta de resultados:
 La persona participante puede consultar sus propios resultados en el portal del estudio, ingresando con su código de acceso. Cada persona solo puede ver la información de sus propias sesiones.
 
@@ -90,5 +92,5 @@ La participación es voluntaria y la persona puede retirarse del estudio conform
 Importante:
 Este prototipo es una herramienta experimental de investigación y no realiza diagnósticos médicos ni determina si una persona tiene TDAH.
 
-Versión del aviso: 1.3
-Fecha: 23 de octubre del 2026
+Versión del aviso: 1.4
+Fecha: 28 de octubre del 2026

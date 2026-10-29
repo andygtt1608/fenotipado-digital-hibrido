@@ -3,6 +3,7 @@ Herramientas de administración del servidor (solo para la investigadora).
 
     python -m server.manage init                 # crea server/.env con secretos
     python -m server.manage list                 # participantes y nº de sesiones
+    python -m server.manage forms-key            # clave para el envío automático de formularios
     python -m server.manage new-participant      # pre-registra (sesiones presenciales)
     python -m server.manage import-registry      # importa participantes locales existentes
     python -m server.manage list-arco            # solicitudes ARCO enviadas desde la app
@@ -47,6 +48,9 @@ def cmd_init(args) -> None:
         "# true detrás de HTTPS (Cloudflare Tunnel). false solo para pruebas en http://127.0.0.1\n"
         "FENO_COOKIE_SECURE=true\n"
         "\n"
+        "# Clave con la que el Apps Script de Google Forms envía las respuestas\n"
+        f"FENO_FORMS_KEY={secrets.token_urlsafe(32)}\n"
+        "\n"
         "# Cerrar el registro de nuevos participantes al terminar la recolección\n"
         "FENO_ALLOW_REGISTRATION=true\n"
         "\n"
@@ -69,6 +73,32 @@ def _db():
     database.configure(settings.db_path)
     database.initialize_database()
     return database, settings
+
+
+def cmd_forms_key(_args) -> None:
+    """Agrega FENO_FORMS_KEY a server/.env si falta y la muestra."""
+
+    if not ENV_PATH.exists():
+        print("No existe server/.env. Ejecuta primero: python -m server.manage init")
+        sys.exit(1)
+
+    text = ENV_PATH.read_text(encoding="utf-8")
+
+    for line in text.splitlines():
+        if line.strip().startswith("FENO_FORMS_KEY=") and len(line.split("=", 1)[1].strip()) >= 24:
+            key = line.split("=", 1)[1].strip()
+            break
+    else:
+        key = secrets.token_urlsafe(32)
+        with open(ENV_PATH, "a", encoding="utf-8") as f:
+            f.write(
+                "\n# Clave con la que el Apps Script de Google Forms envía las respuestas\n"
+                f"FENO_FORMS_KEY={key}\n"
+            )
+        print("Se agregó FENO_FORMS_KEY a server/.env. Reinicia el servidor.")
+
+    print("\nPega esta clave en scripts/formularios_google.gs (CLAVE_FORMULARIOS):")
+    print(key)
 
 
 def cmd_list(_args) -> None:
@@ -257,6 +287,9 @@ def main() -> None:
     p = sub.add_parser("init", help="Genera server/.env con secretos nuevos")
     p.add_argument("--force", action="store_true")
     p.set_defaults(func=cmd_init)
+
+    p = sub.add_parser("forms-key", help="Clave para que Google Forms envíe las respuestas")
+    p.set_defaults(func=cmd_forms_key)
 
     p = sub.add_parser("list", help="Lista participantes")
     p.set_defaults(func=cmd_list)

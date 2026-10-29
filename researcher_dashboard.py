@@ -1236,9 +1236,10 @@ st.subheader("📋 Cuestionarios y seguimiento de participantes")
 
 if questionnaires_df.empty:
     st.info(
-        "Aún no hay respuestas de los cuestionarios. Descarga las respuestas "
-        "de cada formulario como CSV (Hojas de cálculo → Archivo → Descargar "
-        "→ .csv) y guárdalas en la carpeta "
+        "Aún no hay respuestas de los cuestionarios. Llegan solas al servidor "
+        "cuando se activa el envío automático en Google Forms (función "
+        "`instalarEnvioAutomatico` de `scripts/formularios_google.gs`). "
+        "También puedes descargar las respuestas como CSV y guardarlas en "
         f"`{QUESTIONNAIRES_DIR.relative_to(Path(__file__).resolve().parent)}` "
         "con un nombre que empiece por `inicial` o por `final`."
     )

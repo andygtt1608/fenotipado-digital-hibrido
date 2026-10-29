@@ -8,6 +8,7 @@ sesiones (la consulta se filtra por el participant_id de su cookie).
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from html import escape
 
 
@@ -18,10 +19,51 @@ TASK_LABELS = {
 }
 
 QUALITY_LABELS = {
-    "adequate": "Adecuada",
-    "good": "Adecuada",
+    "adequate": "Suficiente",
+    "good": "Suficiente",
+    "sufficient": "Suficiente",
     "limited": "Limitada",
 }
+
+QUALITY_HELP = {
+    "Suficiente": "La prueba duró lo necesario y hubo datos suficientes para calcular los indicadores.",
+    "Limitada": "La prueba fue muy corta o tuvo pocos datos; tómalos con cautela.",
+}
+
+TASK_DESCRIPTIONS = {
+    "transcription": "Copiaste un texto. Es la tarea de menor demanda mental y sirve de referencia.",
+    "reading": "Leíste un texto y respondiste preguntas. Demanda mental media.",
+    "nback": "Comparaste cada letra con la inmediata anterior. Es la tarea de mayor demanda mental.",
+}
+
+MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+TOTAL_TASKS = 3
+
+
+def _local_tz(name: str):
+    """Zona horaria del estudio. Sin base de zonas (Windows sin tzdata)
+    se usa UTC-6, la hora del centro de México (sin horario de verano)."""
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(name)
+    except Exception:
+        return timezone(timedelta(hours=-6))
+
+
+def format_local_date(value: str, tz_name: str = "America/Mexico_City") -> str:
+    """'2026-10-29 01:20:00' (UTC, como lo guarda SQLite) -> '28 de octubre de 2026'."""
+    if not value:
+        return ""
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return value[:10]
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    local = moment.astimezone(_local_tz(tz_name))
+    return f"{local.day} de {MONTHS[local.month - 1]} de {local.year}"
 
 INDICATORS = [
     (
@@ -85,7 +127,8 @@ button.link { background: none; color: var(--accent); padding: 0; margin: 0; }
   gap: 8px; margin-bottom: 14px; }
 .tag { background: var(--accent-soft); color: var(--accent); border-radius: 999px; white-space: nowrap; align-self: flex-start;
   padding: 2px 10px; font-size: .85rem; font-weight: 600; }
-.metric { margin-bottom: 12px; }
+.metric { margin-bottom: 14px; }
+.help { color: var(--muted); font-size: .85rem; margin: 4px 0 0; }
 .metric-row { display: flex; justify-content: space-between; font-size: .95rem; }
 .bar { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 4px; }
 .bar span { display: block; height: 100%; background: var(--accent); }
@@ -165,7 +208,11 @@ def _fmt_duration(seconds) -> str:
     return f"{minutes} min {secs:02d} s"
 
 
-def results_page(participant_id: str, sessions: list[dict]) -> str:
+def results_page(
+    participant_id: str,
+    sessions: list[dict],
+    tz_name: str = "America/Mexico_City",
+) -> str:
     if not sessions:
         sessions_html = """
 <div class="card">
@@ -182,9 +229,10 @@ def results_page(participant_id: str, sessions: list[dict]) -> str:
             for key, label, help_text in INDICATORS:
                 shown, width = _fmt_score(session.get(key))
                 metrics.append(f"""
-  <div class="metric" title="{escape(help_text)}">
+  <div class="metric">
     <div class="metric-row"><span>{escape(label)}</span><strong>{shown} / 100</strong></div>
     <div class="bar"><span style="width:{width:.0f}%"></span></div>
+    <p class="help">{escape(help_text)}</p>
   </div>""")
 
             task = TASK_LABELS.get(session.get("task_type") or "", session.get("task_type") or "—")
@@ -192,27 +240,25 @@ def results_page(participant_id: str, sessions: list[dict]) -> str:
                 session.get("observation_quality") or "",
                 session.get("observation_quality") or "—",
             )
-            received = (session.get("received_at") or "")[:10]
+            received = format_local_date(session.get("received_at") or "", tz_name)
+            description = TASK_DESCRIPTIONS.get(session.get("task_type") or "", "")
+            quality_help = QUALITY_HELP.get(quality, "")
 
             cards.append(f"""
 <div class="card">
   <div class="session-head">
-    <h2>Sesión {escape(session.get("session_id") or "")} · {escape(task)}</h2>
+    <h2>Prueba {len(cards) + 1} · {escape(task)}</h2>
     <span class="tag">{escape(received)}</span>
   </div>
+  <p class="muted">{escape(description)}</p>
   {''.join(metrics)}
   <dl>
     <dt>Duración observada</dt><dd>{escape(_fmt_duration(session.get("observed_duration_sec")))}</dd>
-    <dt>Calidad de la observación</dt><dd>{escape(quality)}</dd>
+    <dt>Calidad de la observación</dt><dd>{escape(quality)}{(" · " + escape(quality_help)) if quality_help else ""}</dd>
   </dl>
 </div>""")
 
         sessions_html = "".join(cards)
-
-    glossary = "".join(
-        f"<dt>{escape(label)}</dt><dd>{escape(help_text)}</dd>"
-        for _, label, help_text in INDICATORS
-    )
 
     body = f"""
 <header>
@@ -223,11 +269,17 @@ def results_page(participant_id: str, sessions: list[dict]) -> str:
   </form>
 </header>
 <div class="notice">{DISCLAIMER}</div>
-{sessions_html}
 <div class="card">
-  <h2>¿Qué significa cada indicador?</h2>
-  <dl>{glossary}</dl>
+  <h2>Cómo leer tus resultados</h2>
+  <p>Llevas <strong>{min(len(sessions), TOTAL_TASKS)} de {TOTAL_TASKS}</strong> pruebas del estudio.
+  Cada tarjeta corresponde a una prueba y muestra tres indicadores en una escala de
+  0 a 100, calculados a partir de cómo usaste el teclado y el mouse.</p>
+  <p class="muted">Un valor alto o bajo no es "mejor" ni "peor": describe tu forma de
+  interactuar en esa tarea. Lo más informativo es comparar tus propias pruebas entre
+  sí, por ejemplo, cómo cambian tus indicadores en la tarea de mayor demanda frente
+  a la de menor demanda. No los compares con los de otras personas.</p>
 </div>
+{sessions_html}
 <p class="muted">Para ejercer tus derechos de acceso, rectificación, cancelación
 u oposición (ARCO), usa la opción correspondiente en la aplicación del estudio
 o contacta al equipo de investigación.</p>

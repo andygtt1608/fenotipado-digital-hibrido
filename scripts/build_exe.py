@@ -194,6 +194,25 @@ def main() -> None:
         encoding="utf-8",
     )
 
+    if not args.formulario_inicial or not args.formulario_final:
+        print("=" * 70)
+        print("AVISO: compilando SIN enlace a", ", ".join(
+            name for name, url in [
+                ("--formulario-inicial", args.formulario_inicial),
+                ("--formulario-final", args.formulario_final),
+            ] if not url
+        ))
+        print("Los participantes NO verán ese cuestionario desde la app.")
+        print("=" * 70 + "\n")
+
+    for name, url in [("--formulario-inicial", args.formulario_inicial),
+                      ("--formulario-final", args.formulario_final)]:
+        if url and "{participant_id}" not in url:
+            raise SystemExit(
+                f"El enlace de {name} no contiene {{participant_id}}. Usa el "
+                "enlace prellenado que imprime el Apps Script."
+            )
+
     print(f"Compilando {APP_NAME} ({args.modalidad}, fase {args.fase}) -> {server_url}\n")
 
     env = os.environ.copy()

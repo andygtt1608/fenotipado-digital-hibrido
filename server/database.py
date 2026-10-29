@@ -138,6 +138,20 @@ def initialize_database() -> None:
 
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS form_responses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                participant_id TEXT NOT NULL,
+                response_id TEXT NOT NULL UNIQUE,
+                submitted_at TEXT NOT NULL,
+                answers_json TEXT NOT NULL,
+                received_at TEXT NOT NULL
+            )
+            """
+        )
+
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS session_files (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 participant_id TEXT NOT NULL,
@@ -407,3 +421,47 @@ def list_arco_requests() -> list[sqlite3.Row]:
         return connection.execute(
             "SELECT * FROM arco_requests ORDER BY received_at DESC"
         ).fetchall()
+
+
+# ============================================================
+# RESPUESTAS DE LOS CUESTIONARIOS (GOOGLE FORMS)
+# ============================================================
+
+def save_form_response(data: dict) -> bool:
+    """Guarda una respuesta de formulario. False si ya existía (reenvío)."""
+
+    try:
+        with get_connection() as connection:
+            connection.execute(
+                """
+                INSERT INTO form_responses
+                    (kind, participant_id, response_id, submitted_at, answers_json, received_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    data["kind"],
+                    data["participant_id"],
+                    data["response_id"],
+                    data["submitted_at"],
+                    json.dumps(data["answers"], ensure_ascii=False),
+                    utc_now(),
+                ),
+            )
+            connection.commit()
+    except sqlite3.IntegrityError:
+        return False
+
+    return True
+
+
+def forms_received(participant_id: str) -> dict:
+    with get_connection() as connection:
+        kinds = {
+            row["kind"]
+            for row in connection.execute(
+                "SELECT DISTINCT kind FROM form_responses WHERE participant_id = ?",
+                (participant_id,),
+            )
+        }
+
+    return {"inicial": "inicial" in kinds, "final": "final" in kinds}

@@ -6,6 +6,7 @@ Interfaz principal del prototipo de Fenotipado Digital.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -161,6 +162,7 @@ class FenotipadoApp(ctk.CTk):
         # Despliegue híbrido
         self.server_next_session = None
         self.session_started_at = None
+        self.forms_status = None  # {"inicial": bool, "final": bool} según el servidor
         self._sync_running = False
 
         self.build_ui()
@@ -175,6 +177,39 @@ class FenotipadoApp(ctk.CTk):
             2000,
             self.sync_pending_in_background
         )
+
+    def set_capturing(self, capturing):
+        """Evita iniciar dos pruebas a la vez y habilita Detener captura."""
+
+        if capturing:
+            self.start_button.configure(state="disabled", text="● Prueba en curso…")
+        else:
+            self.start_button.configure(state="normal")
+            self.update_start_button()
+
+        stop_button = getattr(self, "stop_button", None)
+        if stop_button is not None:
+            stop_button.configure(state="normal" if capturing else "disabled")
+
+    def update_start_button(self):
+        if not hasattr(self, "start_button"):
+            return
+
+        if not self.counterbalanced() or not self.current_participant_id:
+            self.start_button.configure(text="▶ Iniciar prueba", state="normal")
+            return
+
+        task_name, number = self.assigned_task()
+
+        if task_name is None:
+            self.start_button.configure(text="✓ Estudio completado", state="disabled")
+        elif number:
+            self.start_button.configure(
+                text=f"▶ Iniciar prueba {number} de {SESSIONS_PER_PARTICIPANT}",
+                state="normal",
+            )
+        else:
+            self.start_button.configure(text="▶ Iniciar prueba", state="normal")
 
     def build_ui(self):
         self.grid_columnconfigure(0, weight=1)
@@ -214,26 +249,31 @@ class FenotipadoApp(ctk.CTk):
         )
         self.status_badge.grid(row=2, column=0, padx=28, pady=(0, 20), sticky="w")
 
-        ctk.CTkButton(
+        self.start_button = ctk.CTkButton(
             sidebar,
-            text="🚀 Experimento Completo",
-            height=42,
+            text="▶ Iniciar prueba",
+            height=48,
+            font=ctk.CTkFont(size=15, weight="bold"),
             command=self.start_session
-        ).grid(row=3, column=0, padx=28, pady=8, sticky="ew")
+        )
+        self.start_button.grid(row=3, column=0, padx=28, pady=8, sticky="ew")
 
         if not self.participant_mode():
-            ctk.CTkButton(
+            # Solo se habilita mientras hay una prueba en curso.
+            self.stop_button = ctk.CTkButton(
                 sidebar,
-                text="Detener captura",
+                text="⏹ Detener captura (prueba en curso)",
                 height=42,
                 fg_color="#b91c1c",
                 hover_color="#991b1b",
+                state="disabled",
                 command=self.stop_background_processes
-            ).grid(row=4, column=0, padx=28, pady=8, sticky="ew")
+            )
+            self.stop_button.grid(row=4, column=0, padx=28, pady=8, sticky="ew")
 
             ctk.CTkButton(
                 sidebar,
-                text="Procesar datos manualmente",
+                text="🔄 Reprocesar última sesión",
                 height=42,
                 fg_color="#2563eb",
                 hover_color="#1d4ed8",
@@ -256,7 +296,7 @@ class FenotipadoApp(ctk.CTk):
         if not self.participant_mode():
             ctk. CTkButton(
                 sidebar,
-                text="📄 Exportar Resultados",
+                text="📄 Exportar reporte Excel",
                 height=42,
                 fg_color="#0f766e",
                 hover_color="#115e59",
@@ -457,7 +497,7 @@ class FenotipadoApp(ctk.CTk):
             main_area,
             text=(
                 (
-                    "Cómo participar: da clic en \"Experimento Completo\", "
+                    "Cómo participar: da clic en \"Iniciar prueba\", "
                     "realiza la tarea y responde el cuestionario breve al "
                     "terminar. Durante la tarea no presiones Esc, F8, F9 ni F10."
                 )
@@ -465,7 +505,7 @@ class FenotipadoApp(ctk.CTk):
                 else (
                     "Flujo recomendado: Iniciar experimento → realizar tarea → detener captura "
                     "→ procesar datos → abrir dashboard. "
-                    "Modo automático: usa 'Experimento Completo'. "
+                    "Modo automático: usa 'Iniciar prueba'. "
                     "Los botones manuales permiten reprocesar datos o revisar el dashboard sin ejecutar una nueva tarea."
                 )
             ),
@@ -716,6 +756,7 @@ class FenotipadoApp(ctk.CTk):
                     remote["access_code"],
                 )
                 self.server_next_session = remote.get("next_session_id")
+                self.forms_status = {"inicial": False, "final": False}
 
             except ServerUnavailable as connection_error:
                 if client_config.get("require_server_registration", True):
@@ -850,6 +891,7 @@ class FenotipadoApp(ctk.CTk):
         task_name, number = self.assigned_task()
 
         if task_name is None:
+            self.update_start_button()
             self.task_info.configure(
                 text=(
                     "Completaste las "
@@ -860,6 +902,7 @@ class FenotipadoApp(ctk.CTk):
             return
 
         self.task_var.set(task_name)
+        self.update_start_button()
 
         self.task_info.configure(
             text=(
@@ -886,7 +929,28 @@ class FenotipadoApp(ctk.CTk):
         if messagebox.askyesno(title, message):
             webbrowser.open(url)
 
+    def refresh_forms_status(self):
+        """Pregunta al servidor si ya llegaron los cuestionarios."""
+
+        code = self.access_code_var.get().strip().upper()
+
+        if not code:
+            return
+
+        try:
+            remote = verify_participant_remote(code)
+            if remote:
+                self.forms_status = remote.get("forms") or self.forms_status
+        except Exception:
+            pass  # sin conexión: se conserva lo último conocido
+
+    def form_received(self, kind):
+        return bool(self.forms_status and self.forms_status.get(kind))
+
     def offer_initial_form(self):
+        if self.form_received("inicial"):
+            return
+
         self.offer_form(
             "pre_session_form_url",
             "Cuestionario inicial",
@@ -900,6 +964,11 @@ class FenotipadoApp(ctk.CTk):
         )
 
     def offer_final_form(self):
+        self.refresh_forms_status()
+
+        if self.form_received("final"):
+            return
+
         self.offer_form(
             "post_study_form_url",
             "Cuestionario final",
@@ -953,6 +1022,7 @@ class FenotipadoApp(ctk.CTk):
                     access_code,
                 )
                 self.server_next_session = remote.get("next_session_id")
+                self.forms_status = remote.get("forms")
 
         except ServerUnavailable:
             # Sin conexión: se identifica con el registro local y la
@@ -1477,7 +1547,7 @@ class FenotipadoApp(ctk.CTk):
     def start_session(self):
 
         if self.counterbalanced() and self.current_participant_id:
-            task_name, _ = self.assigned_task()
+            task_name, number = self.assigned_task()
 
             if task_name is None:
                 messagebox.showinfo(
@@ -1490,6 +1560,12 @@ class FenotipadoApp(ctk.CTk):
                 return
 
             self.task_var.set(task_name)
+
+            if number == 1 and load_client_config().get("pre_session_form_url"):
+                self.refresh_forms_status()
+
+                if not self.form_received("inicial"):
+                    self.offer_initial_form()
 
         if not self.privacy_accepted:
             messagebox.showwarning(
@@ -1563,15 +1639,17 @@ class FenotipadoApp(ctk.CTk):
                 self.monitor_task_completion
             )
 
-            self.set_status("capturando", "#22c55e")
+            self.set_status("prueba en curso", "#22c55e")
+            self.set_capturing(True)
 
             messagebox.showinfo(
-                "Sesión iniciada",
+                "Prueba iniciada",
                 (
                     f"Participante: {self.current_participant_id}\n"
-                    f"Sesión: {self.current_config['session_id']}\n"
-                    f"Tarea: {self.current_config['task_type']}\n\n"
-                    "La captura comenzó correctamente."
+                    f"Tarea: {self.task_var.get()}\n\n"
+                    "Se abrirá la ventana de la tarea. Lee las instrucciones "
+                    "y, cuando estés listo, da clic en \"Iniciar tarea\".\n\n"
+                    "Recuerda: no presiones Esc, F8, F9 ni F10."
                 )
             )
 
@@ -1790,6 +1868,11 @@ class FenotipadoApp(ctk.CTk):
                 f"No se pudo ejecutar el pipeline:\n{e}"
             )
 
+        finally:
+            # Hasta aquí (cuestionario y procesamiento) no se puede
+            # iniciar otra prueba.
+            self.set_capturing(False)
+
     def handle_incomplete_task(self):
         """
         La tarea terminó sin generar resultados (Cancelar, ventana
@@ -1809,13 +1892,14 @@ class FenotipadoApp(ctk.CTk):
             print("[TAREA] No se pudo registrar el intento incompleto:", error)
 
         self.set_status("tarea no completada", "#f59e0b")
+        self.set_capturing(False)
 
         messagebox.showwarning(
             "Tarea no completada",
             (
                 "La tarea se cerró antes de terminar, así que esta sesión "
                 "no se guardó.\n\n"
-                "Cuando estés listo, da clic en \"Experimento Completo\" "
+                "Cuando estés listo, da clic en \"Iniciar prueba\" "
                 "para repetir la misma tarea desde el inicio."
             )
         )
@@ -1846,6 +1930,15 @@ class FenotipadoApp(ctk.CTk):
 
     def stop_capture_only(self):
 
+        # La captura terminó, pero falta el cuestionario y el
+        # procesamiento: el botón de inicio sigue bloqueado.
+        stop_button = getattr(self, "stop_button", None)
+        if stop_button is not None:
+            stop_button.configure(state="disabled")
+
+        if hasattr(self, "start_button"):
+            self.start_button.configure(state="disabled", text="… Procesando")
+
         for proc in [
             self.logger_process,
             self.window_process
@@ -1868,6 +1961,7 @@ class FenotipadoApp(ctk.CTk):
                 proc.terminate()
                 stopped.append(name)
 
+        self.set_capturing(False)
         self.set_status("captura detenida", "#f59e0b")
 
         if stopped:
@@ -1886,8 +1980,14 @@ class FenotipadoApp(ctk.CTk):
             self.set_status("procesando datos", "#38bdf8")
 
             messagebox.showinfo(
-                "Pipeline iniciado",
-                "Se está procesando la última sesión."
+                "Reprocesar última sesión",
+                (
+                    "Se están recalculando las métricas (features de 10 s, "
+                    "ventanas y resumen) de la sesión más reciente a partir "
+                    "de sus registros crudos.\n\n"
+                    "Úsalo solo si cambiaste el código del procesamiento o si "
+                    "el procesamiento automático falló. No envía nada al servidor."
+                )
             )
 
         except Exception as e:
@@ -1953,10 +2053,36 @@ class FenotipadoApp(ctk.CTk):
                 **subprocess_flags()
             )
 
-            messagebox.showinfo(
+            reports_dir = BASE_DIR / "data" / "processed" / "reports"
+            reports = sorted(
+                reports_dir.glob("*.xlsx"),
+                key=lambda path: path.stat().st_mtime,
+            ) if reports_dir.exists() else []
+
+            if not reports:
+                messagebox.showwarning(
+                    "Reporte",
+                    "No se encontró el reporte generado."
+                )
+                return
+
+            latest = reports[-1]
+
+            open_folder = messagebox.askyesno(
                 "Reporte generado",
-                "El reporte Excel fue generado correctamente."
+                (
+                    "Se generó el reporte Excel de la última sesión:\n\n"
+                    f"{latest.name}\n\n"
+                    f"Carpeta:\n{reports_dir}\n\n"
+                    "¿Abrir la carpeta?"
+                )
             )
+
+            if open_folder:
+                try:
+                    os.startfile(reports_dir)  # Windows
+                except AttributeError:
+                    webbrowser.open(reports_dir.as_uri())
 
         except Exception as e:
 
@@ -1966,7 +2092,7 @@ class FenotipadoApp(ctk.CTk):
             )
 
     def exit_app(self):
-        self.stop_background_processes()
+        self.stop_capture_only()
         self.destroy()
         
 

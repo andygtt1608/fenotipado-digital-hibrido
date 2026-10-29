@@ -55,6 +55,13 @@ class AccessCodeBody(BaseModel):
     access_code: str = Field(min_length=6, max_length=20)
 
 
+class FormResponsePayload(BaseModel):
+    participant_id: str = Field(max_length=20)
+    response_id: str = Field(min_length=1, max_length=200)
+    submitted_at: str = Field(min_length=10, max_length=40)
+    answers: dict[str, str]
+
+
 class ArcoPayload(BaseModel):
     access_code: str = Field(min_length=6, max_length=20)
     participant_id: str = Field(pattern=PID_PATTERN)
@@ -266,6 +273,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "participant_id": row["participant_id"],
             "next_session_id": database.next_session_id(row["participant_id"]),
+            "forms": database.forms_received(row["participant_id"]),
         }
 
     @app.post("/api/sessions")
@@ -286,6 +294,49 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "participant_id": session.participant_id,
             "session_id": session.session_id,
         }
+
+    @app.post("/api/forms/{kind}")
+    def receive_form_response(
+        kind: str,
+        body: FormResponsePayload,
+        request: Request,
+        x_forms_key: Annotated[str | None, Header()] = None,
+    ):
+        """
+        Respuestas de Google Forms enviadas por el Apps Script del estudio
+        (scripts/formularios_google.gs) al momento de enviarse el formulario.
+        Protegido con FENO_FORMS_KEY.
+        """
+
+        key = client_key(request)
+
+        if device_limiter.is_blocked(key):
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Demasiados intentos")
+
+        if (
+            not settings.forms_key
+            or not x_forms_key
+            or not constant_time_equals(x_forms_key, settings.forms_key)
+        ):
+            device_limiter.register_failure(key)
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Clave de formularios inválida")
+
+        if kind not in {"inicial", "final"}:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Formulario desconocido")
+
+        participant_id = body.participant_id.strip().upper()
+        if not re.match(PID_PATTERN, participant_id):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Número de participante inválido")
+
+        stored = database.save_form_response({
+            "kind": kind,
+            "participant_id": participant_id,
+            "response_id": body.response_id,
+            "submitted_at": body.submitted_at,
+            "answers": body.answers,
+        })
+
+        return {"status": "stored" if stored else "already_stored"}
 
     @app.post("/api/arco")
     def receive_arco_request(
@@ -391,7 +442,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return HTMLResponse(portal.login_page())
 
         sessions = database.get_sessions_for_participant(participant_id)
-        return HTMLResponse(portal.results_page(participant_id, sessions))
+        return HTMLResponse(portal.results_page(participant_id, sessions, settings.timezone))
 
     @app.post("/portal/login")
     async def portal_login(request: Request):
