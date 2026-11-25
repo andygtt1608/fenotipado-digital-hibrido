@@ -290,8 +290,6 @@ Si se pierde o cambia `FENO_SECRET_KEY`, los códigos de acceso existentes dejan
 
 ## Estado y limitaciones
 
-El proyecto está en fase de prepiloto.
-
 - Los indicadores no tienen validación clínica ni psicométrica.
 - `behavioral_load_score` usa componentes distintos en cada tarea, por lo que sus valores no son directamente comparables entre tareas.
 - Las ventanas de 10 s sin ningún evento no se marcan actualmente como baja interacción, así que `iad_score` puede sobrestimar la continuidad.
